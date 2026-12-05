@@ -22,4 +22,31 @@ Read `plan.md` for the experimental design and `README.md` for the runnable comm
 
 Use Slurm for compute. Stage software, the game build and templates before starting jobs. Set site-specific paths and account at submission. Use job-local scratch for writable worlds and persistent project storage for checkpoints, manifests, traces and evaluation results. Verify resume and held-out evaluation on the short PPO smoke run before using the full matrix.
 
+### Assigning independent runs to GPUs
+
+Schedule one PPO process and its Minecraft client per `(reward, training seed)`. Each task requests one GPU and writes its own checkpoint and logs. Slurm can distribute these tasks across cards on one node or across nodes. Leave GPU selection to the allocation's `CUDA_VISIBLE_DEVICES`. All three seeds start independently from their paired initialization. Their ordering in the manifest creates no training dependency.
+
+| Main reward | Array tasks for seeds 0, 1, 2 |
+| --- | --- |
+| R0 | 0, 1, 2 |
+| R1 | 3, 4, 5 |
+| R2 | 6, 7, 8 |
+| R3 | 9, 10, 11 |
+| R4 | 12, 13, 14 |
+| R5 | 15, 16, 17 |
+| R6 | 18, 19, 20 |
+| R7 | 21, 22, 23 |
+
+For maximum parallelism, submit the main train array once with `--array=0-23` after the successful smoke job. With the optional BedStrat study enabled, submit its separate `ENDFIGHT_SERIES=bed` array with `--array=0-2` after the same smoke. Up to 24 main and 3 optional training tasks can be eligible together. Actual concurrency depends on available GPUs, CPUs, RAM and account limits. A suffix such as `%4` caps that array at four simultaneous tasks when a cap is desired.
+
+To run a single design, use its row range for both training and evaluation. For example, with the account, partition, log path and smoke job ID from the README:
+
+```bash
+submit=(sbatch --parsable -A "$DCC_ACCOUNT" -p "$GPU_PARTITION" -o "$logs")
+r5=$("${submit[@]}" --array=15-17 --dependency="afterok:${smoke%%;*}" slurm/train_array.sbatch)
+"${submit[@]}" --array=15-17 --dependency="aftercorr:${r5%%;*}" slurm/evaluate_array.sbatch
+```
+
+Choose either the full main array or disjoint reward ranges for the same experiment. Submitting both would duplicate writers. Use `aftercorr` with matching task IDs so each evaluation can start as soon as its own training run finishes. Resubmit an interrupted ID with the same manifest and experiment root, then attach that ID's evaluation to the replacement job. Aggregate after the required evaluations finish. [Slurm array dependencies](https://slurm.schedmd.com/job_array.html#dependencies)
+
 Keep credentials, third-party game files, caches, generated worlds and run artifacts outside Git. Use repository-relative paths in checked-in code and examples. Write code comments and project documentation in English.

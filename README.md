@@ -4,6 +4,8 @@ Compare eight reward functions for a Tianshou PPO agent fighting the Minecraft J
 
 The [research plan](plan.md) defines the hypotheses. [AGENTS.md](AGENTS.md) gives collaborators the experimental and implementation conventions.
 
+Windows users can run the real encounter in x86-64 WSL 2 and replay reward fixtures in native PowerShell. [Windows setup and verification](docs/windows.md)
+
 ## Start with the code and replay tests
 
 Use Python 3.11. Run commands from the checkout. The CPU-only reward and metric tests use PyYAML and pytest. The full suite also exercises real Tianshou PPO on small synthetic transitions.
@@ -76,13 +78,13 @@ smoke=$(sbatch --parsable -A "$DCC_ACCOUNT" -p "$GPU_PARTITION" -o "$logs" \
     --dependency="afterok:${prep%%;*}" slurm/smoke.sbatch)
 ```
 
-The smoke job performs a game probe, a short R2 PPO update and restart, and validation. Inspect its traces, effective hit count, return components, memory, and decision throughput before scheduling the study. The formal array maps 24 tasks to immutable rows in `manifests/runs.tsv`. The default limit of three simultaneous tasks and the requested CPU, memory and time limits are starting values.
+The smoke job performs a game probe, a short R2 PPO update and restart, and validation. Inspect its traces, effective hit count, return components, memory, and decision throughput before scheduling the study. The formal array maps 24 independent one-GPU jobs to the rows in `manifests/runs.tsv`. All rows are eligible together. For a smaller allocation, submit with a cap such as `--array=0-23%4`. Each matching evaluation can start when its training task succeeds. [GPU assignment by reward](AGENTS.md#assigning-independent-runs-to-gpus)
 
 ```bash
 train=$(sbatch --parsable -A "$DCC_ACCOUNT" -p "$GPU_PARTITION" -o "$logs" \
     --dependency="afterok:${smoke%%;*}" slurm/train_array.sbatch)
 testjob=$(sbatch --parsable -A "$DCC_ACCOUNT" -p "$GPU_PARTITION" -o "$logs" \
-    --dependency="afterok:${train%%;*}" slurm/evaluate_array.sbatch)
+    --dependency="aftercorr:${train%%;*}" slurm/evaluate_array.sbatch)
 sbatch -A "$DCC_ACCOUNT" -p "$CPU_PARTITION" -o "$logs" \
     --dependency="afterok:${testjob%%;*}" slurm/summarize.sbatch
 ```
@@ -118,9 +120,12 @@ Replay a small trace from the real client and compare R5 and BedStrat at every d
 
 ```bash
 python -m endfight.bed_study check tests/fixtures/real_bed_tnt.jsonl
+python -m endfight.bed_study check tests/fixtures/real_inventory_bed.jsonl
 ```
 
-To check the full action sequence, use the prepared real client and a fresh output filename. In this probe the player selects and places a bed from the fixed inventory, then uses it with a normal policy button. Positioning, the support block and player protection are supplied by the diagnostic.
+The second recording includes the full action sequence under BedStrat. The bed count went from four to three at placement with zero reward. A second use triggered a damaging explosion. Both fixtures retain the original ordered events. The second also retains the live scalar reward used for each decision.
+
+To repeat the full action sequence, use the prepared real client and a fresh output filename. The player selects a bed from the fixed inventory, places it and activates it using ordinary policy actions. The diagnostic sets up the support, player protection and dragon positioning.
 
 ```bash
 python mod/endfight-events/probe_explosives.py --arm BedStrat --place-bed \
@@ -131,12 +136,12 @@ python -m endfight.bed_study check "$ENDFIGHT_DATA/bed-probe.jsonl"
 On DCC the separate three-row array uses seeds 0, 1 and 2. Reuse the completed R5 control from the main experiment. With the variables and job IDs from the DCC commands above, submit the extension and its paired report.
 
 ```bash
-bedtrain=$(ENDFIGHT_SERIES=bed sbatch --parsable --array=0-2%3 -A "$DCC_ACCOUNT" \
+bedtrain=$(ENDFIGHT_SERIES=bed sbatch --parsable --array=0-2 -A "$DCC_ACCOUNT" \
     -p "$GPU_PARTITION" -o "$logs" --dependency="afterok:${smoke%%;*}" slurm/train_array.sbatch)
-bedeval=$(ENDFIGHT_SERIES=bed sbatch --parsable --array=0-2%3 -A "$DCC_ACCOUNT" \
-    -p "$GPU_PARTITION" -o "$logs" --dependency="afterok:${bedtrain%%;*}" slurm/evaluate_array.sbatch)
+bedeval=$(ENDFIGHT_SERIES=bed sbatch --parsable --array=0-2 -A "$DCC_ACCOUNT" \
+    -p "$GPU_PARTITION" -o "$logs" --dependency="aftercorr:${bedtrain%%;*}" slurm/evaluate_array.sbatch)
 ENDFIGHT_SERIES=bed sbatch -A "$DCC_ACCOUNT" -p "$CPU_PARTITION" -o "$logs" \
-    --dependency="afterok:${testjob%%;*}:${bedeval%%;*}" slurm/summarize.sbatch
+    --dependency="afterok:${testjob%%;*}_15:${testjob%%;*}_16:${testjob%%;*}_17:${bedeval%%;*}" slurm/summarize.sbatch
 ```
 
 The experiment root contains `extensions/BedStrat/<seed>/` and `bed-report/`. The latter contains per-seed counts of training decisions earning the bonus, held-out bed use, damage, self-damage and wins, plus paired differences on the same starts. Use the videos to distinguish a single successful blast from deliberate timing at the fountain.

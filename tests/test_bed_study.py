@@ -74,6 +74,23 @@ def test_replay_of_a_real_bed_and_tnt_interaction():
     assert checked["damaging_bed_blasts"] == 1 and checked["tnt_damage_events"] == 2
 
 
+def test_real_inventory_bed_placement_and_detonation():
+    fixture = Path(__file__).parent / "fixtures/real_inventory_bed.jsonl"
+    checked = check_trace(fixture)
+    stages = {r["stage"]: r for r in map(json.loads, fixture.read_text().splitlines())}
+    selected = stages["bed_select_inventory_slot"]
+    placed = stages["bed_place_from_inventory"]
+    used = stages["bed_raw_use"]
+    assert selected["action"] == 45 and selected["inventory_beds"] == 4
+    assert placed["action"] == used["action"] == 46
+    assert placed["inventory_beds"] == used["inventory_beds"] == 3
+    assert selected["reward"] == placed["reward"] == 0
+    assert checked["damaging_bed_blasts"] == 1 and used["reward"] > 0
+    assert checked["bed_damage_hp"] == pytest.approx(4.17961)
+    assert checked["bed_new_low_hp"] == pytest.approx(4.17961)
+    assert checked["extra_return_vs_R5"] == pytest.approx(0.010449025)
+
+
 def test_separate_optional_matrix_and_matched_bed_report(tmp_path):
     assert len(rows("runs")) == 24 and all(row["arm"] in ARMS for row in rows("runs"))
     assert [(row["arm"], row["seed"]) for row in rows("bed_runs")] == [

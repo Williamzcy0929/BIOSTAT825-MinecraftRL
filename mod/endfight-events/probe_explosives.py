@@ -42,7 +42,8 @@ def run(args):
                 f"data merge entity {DRAGON} {{NoAI:1b}}",
                 "effect give @p minecraft:resistance 120 4 true",
             ])
-            for kind in ("tnt", "bed"):
+            # Guarantee a fresh HP record for the inventory-bed check even after a small blast.
+            for kind in (("bed", "tnt") if args.place_bed else ("tnt", "bed")):
                 hx, hy, hz = game.packet["dragon_head"]
                 place_from_inventory = kind == "bed" and args.place_bed
                 distance = 22 if place_from_inventory else (4 if kind == "tnt" and args.tnt_chain else 2)
@@ -64,13 +65,14 @@ def run(args):
                 aim_height = 0 if place_from_inventory else (.30 if kind == "bed" else .65)
                 pitch = math.degrees(math.atan2(1.62 - aim_height, 3))
                 commands.append(f"tp @p {x+.5} {y} {eye_z} 180 {pitch}")
-                step(f"{kind}_setup", 0, commands)
+                # An empty use on the sword allows the offhand flint to ignite TNT.
+                step(f"{kind}_setup", 35 if kind == "tnt" else 0, commands)
                 if place_from_inventory:
                     selection = step("bed_select_inventory_slot", 45)
-                    for _ in range(6):
-                        if game.packet.get("target_block") == "minecraft:obsidian":
+                    for _ in range(12):
+                        if game.player["selected_slot"] == 7 and game.packet.get("target_block") == "minecraft:obsidian":
                             break
-                        step("bed_acquire_support")
+                        step("bed_acquire_support", 45)
                     if game.player["selected_slot"] != 7 or game.packet.get("target_block") != "minecraft:obsidian":
                         raise RuntimeError("Could not select the eighth slot and aim at the support")
                     placement = step("bed_place_from_inventory", 46)
@@ -82,12 +84,14 @@ def run(args):
                     # Stage the approach after placement, outside the dragon's collision volume.
                     step("bed_stage_dragon_approach", commands=[
                         f"execute as {DRAGON} at @s run tp @s ~ ~ ~{distance - 3}"])
-                for _ in range(6):
-                    if game.packet.get("target_block") == target:
+                for _ in range(12):
+                    if game.packet.get("target_block") == target and (kind != "tnt" or game.player["selected_slot"] == 0):
                         break
-                    step(f"{kind}_acquire_target")
+                    step(f"{kind}_acquire_target", 35 if kind == "tnt" else 0)
                 if game.packet.get("target_block") != target:
                     raise RuntimeError(f"Client crosshair did not acquire {target}")
+                if kind == "tnt" and game.player["selected_slot"] != 0:
+                    raise RuntimeError("The TNT control needs the sword selected and flint in the offhand")
                 before_flint = next(s["damage"] for s in game.player["stacks"] if s["slot"] == 40)
                 records = [step(f"{kind}_raw_use", 46)]
                 expected_sources = 2 if kind == "tnt" and args.tnt_chain else 1
@@ -108,6 +112,9 @@ def run(args):
                 print(f"{kind}: verified {sum(e['before'] - e['after'] for e in hits):.3f} dragon HP", flush=True)
                 for _ in range(4):
                     step(f"{kind}_cooldown")
+                if place_from_inventory:
+                    step("bed_restore_dragon_position", commands=[
+                        f"execute as {DRAGON} at @s run tp @s ~ ~ ~{3 - distance}"])
             if args.death_flight:
                 # A lethal command diagnoses the vanilla airborne transition independently of policy skill.
                 commands = [f"data merge entity {DRAGON} {{NoAI:0b}}",

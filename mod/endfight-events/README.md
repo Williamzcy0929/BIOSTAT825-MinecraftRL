@@ -34,4 +34,4 @@ PYTHONPATH=src python mod/endfight-events/probe_explosives.py \
     --tnt-chain --death-flight --output explosives-diagnostic.jsonl
 ```
 
-Add `--arm BedStrat --place-bed` to exercise the optional reward. With this option the probe prepares a support and positions the player, selects the bed slot, places one of the four inventory beds, releases use, and activates the placed bed with ordinary policy actions. It checks that placement consumes exactly one bed and pays zero bonus. Replay the recorded decisions with `python -m endfight.bed_study check`.
+Add `--arm BedStrat --place-bed` to exercise the optional reward. This variant checks the bed first so the initially full HP bar makes even a small hit measurable. It positions the player on a prepared support away from the dragon, selects the bed slot, places one of the four inventory beds, releases use, stages the dragon's approach, and activates the bed with an ordinary policy action. It checks that placement consumes exactly one bed and pays zero bonus, then returns the dragon for the TNT control. Replay the recorded decisions with `python -m endfight.bed_study check <trace.jsonl>`.

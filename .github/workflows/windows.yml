@@ -1,0 +1,32 @@
+name: Windows reward replay
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-replay:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - name: Install replay dependencies
+        run: python -m pip install -e '.[test]'
+      - name: Test reward, metric, and bed fixtures
+        run: >-
+          python -m pytest -q
+          tests/test_reward_traces.py tests/test_analysis.py tests/test_bed_study.py
+      - name: Check the bed and TNT fixture through the CLI
+        run: python -m endfight.bed_study check tests/fixtures/real_bed_tnt.jsonl
+      - name: Check the inventory bed fixture through the CLI
+        run: python -m endfight.bed_study check tests/fixtures/real_inventory_bed.jsonl
