@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #SBATCH --job-name=endfight-eval
 #SBATCH --array=0-23
-#SBATCH --time=08:00:00
+#SBATCH --time=2-00:00:00
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=16G
 #SBATCH --gres=gpu:1

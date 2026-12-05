@@ -80,7 +80,20 @@ The launcher prints each job ID. Preparation stages the dependencies and worlds.
 1. **General rewards.** The 24 one-GPU tasks in `manifests/runs.tsv` train R0–R7. Each evaluation follows its matching training task via `aftercorr`. Once all 24 evaluations succeed, the main summary writes `report/`.
 2. **Bed-strategy exploration.** Successful completion of the main summary releases the six rows in `manifests/bed_runs.tsv`. Tasks 0–2 train BedStrat, and 3–5 train BurstDPS. Their evaluations follow the matching indices. The three-way report reuses the three Stage 1 R5 evaluations. [GPU assignment and manual retries](AGENTS.md#assigning-independent-runs-to-gpus)
 
-Each arm gets seeds 0, 1, 2 and 65,536 valid training decisions per seed. At a fixed update boundary the learner atomically publishes a checkpoint and its log offsets. A pre-walltime signal requests a stop. Resubmit interrupted indices with the same series and experiment directory to resume. Reattach downstream dependencies to the successful replacement job. A resumed partial episode is logged as an interruption and restarts from a scheduled snapshot. Use a fresh experiment directory for this revision. All three compared arms must share the same code, configuration and staged game fingerprints.
+### Slurm walltime
+
+| Job | Time limit per job or array task |
+| --- | ---: |
+| Install dependencies, build the game and verify all 36 starts | 24 hours |
+| Run the GPU smoke test, checkpoint recovery and validation | 12 hours |
+| Train one PPO policy, including its scheduled validation | 48 hours |
+| Evaluate one policy on 16 test starts and record its presentation video | 48 hours |
+| Distill one student in optional Stage 3 | 48 hours |
+| Generate a report or select the Stage 3 reward | 4 hours |
+
+Training and held-out evaluation receive separate allocations for each seed. If all 16 test episodes reach 4,500 decisions, evaluation takes 20 hours at an assumed end-to-end rate of one decision per second. The optional MoE evaluation may run a second pass for an earlier teacher checkpoint. Each job releases its resources when it finishes. The default GPU requests fit the published two-day limit on `gpu-common`. For a different allocation, check the partition with `scontrol show partition "$GPU_PARTITION"` and the account with `sacctmgr show assoc user="$USER" format=Account,QOS,MaxWall`. [DCC partition and account limits](https://dcc.duke.edu/dcc/partitions/)
+
+Each arm gets seeds 0, 1, 2 and 65,536 valid training decisions per seed. At a fixed update boundary the learner atomically publishes a checkpoint and its log offsets. Slurm signals PPO and distillation 30 minutes before the job limit so the learner can finish its current update and save. Resubmit interrupted training indices with the same series and experiment directory to resume. Reattach downstream dependencies to the successful replacement job. A resumed partial episode is logged as an interruption and restarts from a scheduled snapshot. Use a fresh experiment directory for this revision. All three compared arms must share the same code, configuration and staged game fingerprints.
 
 ## Results and interpretation
 

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 #SBATCH --job-name=endfight-distill
 #SBATCH --array=0-2
-#SBATCH --time=1-00:00:00
+#SBATCH --time=2-00:00:00
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=16G
 #SBATCH --gres=gpu:1
-#SBATCH --signal=B:USR1@180
+#SBATCH --signal=B:USR1@1800
 set -euo pipefail
 ENDFIGHT_JOB=distill_array
 ENDFIGHT_NEEDS_GPU=1

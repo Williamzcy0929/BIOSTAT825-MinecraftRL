@@ -65,6 +65,8 @@ Run `bash slurm/submit_study.sh` for the default study. The main training array 
 
 Keep all tasks within a stage eligible together. Actual concurrency depends on allocated GPUs, CPUs, RAM and account limits. For manual submission a suffix such as `%4` caps that array at four simultaneous tasks.
 
+Allow 48 hours per PPO task including validation and a separate 48 hours per held-out evaluation. The batch scripts use the full published `gpu-common` limit for both. Use the pilot's elapsed time and episode lengths when budgeting for another partition or a larger training run. PPO and distillation request a checkpoint stop 30 minutes before their deadline. [Walltime by job](README.md#slurm-walltime)
+
 For a manual retry, use the same task IDs for training and evaluation. For example, set `smoke` to the successful smoke job ID to run R5 by itself.
 
 ```bash
