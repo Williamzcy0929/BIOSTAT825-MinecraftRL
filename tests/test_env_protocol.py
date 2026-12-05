@@ -64,7 +64,9 @@ def scripted_env(monkeypatch, tmp_path):
     slots = [str(i) for i in range(10)]
 
     class Client:
-        def __init__(self, project, start, mode, directory, display):
+        def __init__(
+            self, project, start, mode, directory, display, presentation=False
+        ):
             self.control = directory / "activate"
             self.log = directory / "log"
             self.packet = {"kind": "ready", "fingerprint": {}}
@@ -152,3 +154,27 @@ def test_held_attack_counts_only_the_press(monkeypatch, tmp_path):
     assert [tick["attempted"] for tick in first] == [True, False, False, False]
     assert not any(tick["attempted"] for tick in held)
     env.close()
+
+
+def test_native_video_requires_complete_matching_server_tick(tmp_path):
+    import struct
+    from endfight.recording import Recording
+
+    recorder = Recording(tmp_path / "unpublished.mp4")
+    path = tmp_path / "presentation.rgb"
+    try:
+        with pytest.raises(InvalidEpisode, match="not produced"):
+            recorder.append(path, 0)
+        path.write_bytes(struct.pack(">i", 0) + bytes(192 * 192 * 3))
+        with pytest.raises(InvalidEpisode, match="misaligned"):
+            recorder.append(path, 0)
+        with path.open("wb") as out:
+            out.write(struct.pack(">i", 8))
+            out.truncate(4 + 1920 * 1080 * 3)
+        with pytest.raises(InvalidEpisode, match="misaligned"):
+            recorder.append(path, 0)
+        with pytest.raises(InvalidEpisode, match="skipped"):
+            recorder.append(path, 4)
+        assert recorder.frames == 0
+    finally:
+        recorder.close()

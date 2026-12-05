@@ -10,6 +10,7 @@ Read `plan.md` for the experimental design and `README.md` for the runnable comm
 - Use player-visible observations for both actor and critic. Keep server telemetry in reward calculation and diagnostics. Training and evaluation share the action and observation contracts.
 - Use independent PPO runs with the paired seeds and disjoint world splits in `manifests/`. Hold architecture, initialization, action budget, encounter, and evaluation starts fixed across arms. Record any change to the frozen protocol in a new experiment directory.
 - Evaluate a surviving kill, objective milestones and opportunity use. Report denominators for conditional outcomes. A scripted probe verifies instrumentation. A learned policy and held-out episodes supply evidence about its behavior.
+- Record one 1920x1080, 16:9 H.264 MP4 from the final checkpoint per reward and training seed. All policies use the first scheduled held-out start, `test-00/east`, for the presentation. Keep metrics and traces for all 16 starts. The policy input stays at 192x192. [Recording protocol](docs/video.md)
 
 ## Code and verification
 

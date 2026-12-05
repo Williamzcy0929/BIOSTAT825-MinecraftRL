@@ -34,6 +34,7 @@ CLIENT_BARRIER = """                if (endfightEnabled) endfight.ClientTarget.c
 PREVIOUS_CLIENT_WAKE = "                if (!endfightEnabled || !skipSync) tickSynchronizer.notifyServerTickStart()"
 EDITS = (
     (HOOK, SYNCHRONIZED_END),
+    ("            val observationSpaceMessage =", "            endfight.Presentation.capture(client)\n            val observationSpaceMessage ="),
     (MOUSE, EXACT_LOOK),
     (SYNC_FLAG, FIELDS),
     (CLIENT_WAKE, CLIENT_BARRIER),

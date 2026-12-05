@@ -17,6 +17,7 @@ class InvalidEpisode(RuntimeError):
 def _serve(pipe, runtime, settings, seed, display, pidfile, logfile):
     game = None
     try:
+        os.environ.pop("ENDFIGHT_PRESENTATION", None)
         os.environ.update(settings)
         with open(logfile, "a", buffering=1) as log:
             os.dup2(log.fileno(), 1)
@@ -76,7 +77,16 @@ def _serve(pipe, runtime, settings, seed, display, pidfile, logfile):
 
 
 class Client:
-    def __init__(self, runtime, start, mode, episode_dir, display="", snapshot=None):
+    def __init__(
+        self,
+        runtime,
+        start,
+        mode,
+        episode_dir,
+        display="",
+        snapshot=None,
+        presentation=False,
+    ):
         self.dir = Path(episode_dir)
         self.events = self.dir / "events.jsonl"
         self.control = self.dir / "control.json"
@@ -89,6 +99,8 @@ class Client:
             "ENDFIGHT_EVENTS": str(self.events),
             "ENDFIGHT_CONTROL": str(self.control),
         }
+        if presentation:
+            settings["ENDFIGHT_PRESENTATION"] = str(self.dir / "presentation.rgb")
         if snapshot is not None:
             settings["ENDFIGHT_SNAPSHOT"] = str(snapshot)
         context = multiprocessing.get_context("spawn")

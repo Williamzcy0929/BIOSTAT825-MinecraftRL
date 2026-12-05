@@ -104,6 +104,9 @@ def _evaluate_locked(run_dir, split, device, video, env_factory, parent, demo_st
                         "attempt": attempt,
                     }
                     try:
+                        if video and index == 0 and (split == "test" or demo_start):
+                            recorder = Recording(output / "episode-0000.mp4")
+                            env.presentation = recorder
                         observation, _ = env.reset()
                         if algorithm is None:
                             algorithm = build_ppo(
@@ -111,9 +114,6 @@ def _evaluate_locked(run_dir, split, device, video, env_factory, parent, demo_st
                             )
                             algorithm.load_state_dict(state["algorithm"].copy())
                             algorithm.eval()
-                        if video and index == 0:
-                            recorder = Recording(output / "episode-0000.mp4")
-                            recorder.append(env)
                         metrics = EpisodeMetrics()
                         decision = 0
                         while True:
@@ -133,8 +133,6 @@ def _evaluate_locked(run_dir, split, device, video, env_factory, parent, demo_st
                                 },
                             )
                             metrics.update(trace)
-                            if recorder:
-                                recorder.append(env)
                             if terminated or truncated:
                                 break
                         summary = {
@@ -145,6 +143,12 @@ def _evaluate_locked(run_dir, split, device, video, env_factory, parent, demo_st
                             "decisions": decision,
                         }
                         if recorder:
+                            if recorder.frames != 1 + metrics.ticks:
+                                raise InvalidEpisode(
+                                    "Presentation duration differs from the evaluated trajectory"
+                                )
+                            summary["video_frames"] = recorder.frames
+                            summary["video_fps"] = recorder.fps
                             summary["video"] = "episode-0000.mp4"
                         checkpoint.write_jsonl(output / "episodes.jsonl", summary)
                         with (

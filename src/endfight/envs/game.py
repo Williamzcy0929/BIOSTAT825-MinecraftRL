@@ -91,6 +91,7 @@ class EndFight(gym.Env):
         self.job = None
         self.client = None
         self.active = False
+        self.presentation = None
         self.frames = deque(maxlen=4)
         self.failure_log = None
         self.observation_space = gym.spaces.Dict(
@@ -144,7 +145,12 @@ class EndFight(gym.Env):
         self.episode = uuid.uuid4().hex
         directory = Path(tempfile.mkdtemp(dir=self.job, prefix="episode-"))
         self.client = Client(
-            project, self.start, "play", directory, meta["display_name"]
+            project,
+            self.start,
+            "play",
+            directory,
+            meta["display_name"],
+            presentation=self.presentation is not None,
         )
         try:
             packet, _ = ready(self.client, "ready")
@@ -209,6 +215,8 @@ class EndFight(gym.Env):
             raise InvalidEpisode(
                 f"Lost synchronized {kind} packet at tick {tick}: {row}"
             )
+        if self.presentation is not None:
+            self.presentation.append(self.client.dir / "presentation.rgb", tick)
         return row
 
     def step(self, action):

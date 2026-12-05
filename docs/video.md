@@ -1,0 +1,7 @@
+# Presentation recording
+
+Final test evaluation records the first start in manifest order for each reward and training seed. Each completed evaluation owns one `episode-0000.mp4`. The default matrix produces three videos per reward. An explicit single-start demo writes to its own output directory. Validation and training do not produce presentation videos.
+
+Minecraft renders the policy's ordinary square observation first. For recording, the client then binds a separate 1920 × 1080 color/depth framebuffer and renders the same first-person camera at widescreen aspect with the full HUD. It restores the original framebuffer, viewport dimensions, GUI scale and crosshair selection before continuing. The presentation uses the same live game, checkpoint, selected actions and server events as the evaluation. Widescreen includes more horizontal scenery than the 192 × 192 policy view. The extra draw increases wall-clock rendering cost. The synchronization contract does not imply bit-identical pixels across independent JVM runs.
+
+An episode starts with the reset frame. Each subsequent frame must carry the matching server tick number and exactly 1920 × 1080 RGB pixels. The recorder rejects missing or stale frames and checks its total against the episode tick count. Decisions normally span four game ticks. Playback uses 20 frames/s, including partial terminal decisions. The H.264 MP4 uses square pixels, 4:2:0 chroma and CRF 17. Presentation uses an offscreen attachment and requires OpenGL support for a 1920 × 1080 framebuffer.

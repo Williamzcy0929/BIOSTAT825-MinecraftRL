@@ -48,6 +48,7 @@ public final class Bridge {
 
     private Bridge() {}
 
+    static int presentationTick() { return tick; }
     static boolean active() { return episode != null && !finished; }
     public static boolean tracked(Entity entity) {
         return active() && (entity == player || entity == dragon);

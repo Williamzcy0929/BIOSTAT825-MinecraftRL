@@ -38,11 +38,11 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-Place the checkout under Linux `$HOME`. Clone it in Ubuntu or, if you already have a Windows checkout, clone that local repository into Ubuntu. Replace the example Windows path with the path to the checkout. A Git clone contains committed files.
+Clone the project into the Linux filesystem from the Ubuntu shell. If the code already exists in a Windows checkout, its `/mnt/c/...` path can also serve as the clone source.
 
 ```bash
 mkdir -p "$HOME/src"
-git clone -c core.autocrlf=false --no-local "/mnt/c/Users/YOUR_WINDOWS_USER/source/MinecraftRL" "$HOME/src/MinecraftRL"
+git clone -c core.autocrlf=false https://github.com/Williamzcy0929/BIOSTAT825-MinecraftRL.git "$HOME/src/MinecraftRL"
 cd "$HOME/src/MinecraftRL"
 bash scripts/windows_wsl.sh prepare
 ```

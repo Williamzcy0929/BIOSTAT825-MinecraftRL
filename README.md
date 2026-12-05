@@ -98,7 +98,9 @@ The default root is `$ENDFIGHT_DATA/runs/dragon-v1/<arm>/<seed>/`. A run contain
 - `run.json` with resolved settings, Git revision, staged bridge, dependency locks and world-template fingerprints.
 - `checkpoints/latest.json` and atomic per-update PyTorch checkpoints containing the model, optimizer, RNGs, counters and log offsets.
 - `train/{traces,episodes,updates}.jsonl` with ordered combat events, physical outcomes, reward components, all eight scores, resource use and losses. Invalid attempts, if any, are recorded separately.
-- `eval/{validation,test}/update-*/` with one row per valid start and matching trajectories. Test evaluation records the first preselected start as an MP4. Video frame zero is the reset observation.
+- `eval/{validation,test}/update-*/` with one row per valid start and matching trajectories. Each reward and training seed produces one final test video at `eval/test/update-*/episode-0000.mp4`. It always shows `test-00/east`, the first of the 16 scheduled starts. The eight main rewards yield 24 videos. Enabling BedStrat adds 3.
+
+Presentation videos use the live Minecraft camera, rendered at **1920 × 1080 (16:9)** and encoded as H.264 MP4 at 20 frames/s. Frame zero shows reset, followed by one frame per game tick through the actual terminal tick. The actor continues to see its 192 × 192 observations. Training and validation save metrics and traces without generating presentation videos. [Recording details](docs/video.md)
 
 The report tables show held-out wins/episodes for each seed, paired differences on the same starts, damage to healed HP, attack windows, low-HP deaths, and wins conditional on reaching low HP. A blank conditional rate has a zero denominator. Contiguous attack windows are heuristic annotations to check against video. A successful direct kill with crystals standing counts as a win.
 

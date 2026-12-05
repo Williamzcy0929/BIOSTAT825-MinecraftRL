@@ -1,6 +1,9 @@
 """Tianshou integration fixture. These transitions are synthetic software tests."""
 
 import json
+from pathlib import Path
+import struct
+import tempfile
 import numpy as np
 import pytest
 import torch
@@ -38,15 +41,27 @@ class TinyEnv:
     def render(self):
         return self.obs()["rgb"][-3:].transpose(1, 2, 0)
 
+    def present(self, tick):
+        recorder = getattr(self, "presentation", None)
+        if recorder:
+            with tempfile.NamedTemporaryFile() as source:
+                source.write(struct.pack(">i", tick))
+                source.truncate(4 + recorder.width * recorder.height * 3)
+                source.flush()
+                recorder.append(Path(source.name), tick)
+
     def reset(self):
         self.start = self.starts[self.next_start_index]
         self.next_start_index = (self.next_start_index + 1) % len(self.starts)
         self.turn = 0
         self.rewarder = RewardAccumulator(self.arm)
+        self.present(0)
         return self.obs(), {}
 
     def step(self, action):
         self.turn += 1
+        for tick in range(4 * self.turn - 3, 4 * self.turn + 1):
+            self.present(tick)
         done = self.turn == self.length
         outcome = "timeout" if done else "ongoing"
         events = []
@@ -125,7 +140,9 @@ def test_ppo_resume_and_paired_eval(tmp_path):
     import imageio.v2 as imageio
 
     with imageio.get_reader(output / "episode-0000.mp4") as reader:
-        assert reader.count_frames() == 3
+        assert reader.count_frames() == 9
+        assert reader.get_meta_data()["size"] == (1920, 1080)
+        assert reader.get_meta_data()["fps"] == 20
     assert torch.equal(before, torch.get_rng_state())
     rows = lines(output / "episodes.jsonl")
     assert [(r["world"], r["start"]) for r in rows] == [
@@ -151,7 +168,9 @@ def test_ppo_resume_and_paired_eval(tmp_path):
     )
     assert len(lines(demo / "traces.jsonl")) == 2
     with imageio.get_reader(demo / "episode-0000.mp4") as reader:
-        assert reader.count_frames() == 3
+        assert reader.count_frames() == 9
+        assert reader.get_meta_data()["size"] == (1920, 1080)
+        assert reader.get_meta_data()["fps"] == 20
     assert lines(tmp_path / "demo" / "invalid.jsonl")[0]["attempt"] == 1
     demo_rows = lines(demo / "episodes.jsonl")
     assert len(demo_rows) == 1 and demo_rows[0]["demo"]
