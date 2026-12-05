@@ -6,6 +6,10 @@
 set -euo pipefail
 ENDFIGHT_JOB=summarize
 source "${ENDFIGHT_ROOT:-${SLURM_SUBMIT_DIR:-$PWD}}/slurm/common.sh"
+if [[ ${ENDFIGHT_SERIES:-main} == bed ]]; then
+    "$PYTHON" -m endfight.bed_study compare "$ENDFIGHT_EXPERIMENT" "$ENDFIGHT_EXPERIMENT/bed-report"
+    exit
+fi
 "$PYTHON" -m endfight.analysis summarize "$ENDFIGHT_EXPERIMENT" "$ENDFIGHT_EXPERIMENT/report"
 if [[ -s "$ENDFIGHT_EXPERIMENT/report/validation_curves.csv" ]]; then
     "$PYTHON" -m endfight.analysis plot "$ENDFIGHT_EXPERIMENT/report"

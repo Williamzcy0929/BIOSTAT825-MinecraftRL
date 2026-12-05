@@ -109,3 +109,34 @@ python -m endfight.analysis blind-review "$experiment" "$experiment/review"
 ```
 
 For a blinded review, give the annotator `clips/` and `review.csv`. Keep `researcher_key.csv` for matching labels back to game events. All eight arms belong in the main results. MoE and distillation are optional future extensions.
+
+## Optional bed-strategy experiment
+
+BedStrat tests whether an explicit preference for effective bed use changes the policy. The matched R5 control already rewards dragon and crystal progress. BedStrat adds `0.50 × new dragon HP removed by player-triggered bed blasts / 200`. The extra reward is bounded by 0.50 per episode. For example, if the previous minimum was 140 HP, the dragon healed to 160, and a bed drops it to 120, the bonus is `0.50 × 20 / 200 = 0.05`. Selection, placement, misses, repeat damage after healing, TNT damage and self-damage add zero to this term. Both arms use the same setup and terminal reward. [Study design](plan.md#optional-strategy-study-with-beds)
+
+Replay a small trace from the real client and compare R5 and BedStrat at every decision. This check needs Python and PyYAML. In the included 35-decision recording, one bed dealt 41.83733 HP of damage. Only 38.83733 HP set a new record, for an extra 0.097093325. Two earlier TNT damage events and crystal healing appear in the same recording. The fixture preserves server events from a controlled diagnostic with a preplaced bed, a stationary dragon and a protected player.
+
+```bash
+python -m endfight.bed_study check tests/fixtures/real_bed_tnt.jsonl
+```
+
+To check the full action sequence, use the prepared real client and a fresh output filename. In this probe the player selects and places a bed from the fixed inventory, then uses it with a normal policy button. Positioning, the support block and player protection are supplied by the diagnostic.
+
+```bash
+python mod/endfight-events/probe_explosives.py --arm BedStrat --place-bed \
+    --output "$ENDFIGHT_DATA/bed-probe.jsonl"
+python -m endfight.bed_study check "$ENDFIGHT_DATA/bed-probe.jsonl"
+```
+
+On DCC the separate three-row array uses seeds 0, 1 and 2. Reuse the completed R5 control from the main experiment. With the variables and job IDs from the DCC commands above, submit the extension and its paired report.
+
+```bash
+bedtrain=$(ENDFIGHT_SERIES=bed sbatch --parsable --array=0-2%3 -A "$DCC_ACCOUNT" \
+    -p "$GPU_PARTITION" -o "$logs" --dependency="afterok:${smoke%%;*}" slurm/train_array.sbatch)
+bedeval=$(ENDFIGHT_SERIES=bed sbatch --parsable --array=0-2%3 -A "$DCC_ACCOUNT" \
+    -p "$GPU_PARTITION" -o "$logs" --dependency="afterok:${bedtrain%%;*}" slurm/evaluate_array.sbatch)
+ENDFIGHT_SERIES=bed sbatch -A "$DCC_ACCOUNT" -p "$CPU_PARTITION" -o "$logs" \
+    --dependency="afterok:${testjob%%;*}:${bedeval%%;*}" slurm/summarize.sbatch
+```
+
+The experiment root contains `extensions/BedStrat/<seed>/` and `bed-report/`. The latter contains per-seed counts of training decisions earning the bonus, held-out bed use, damage, self-damage and wins, plus paired differences on the same starts. Use the videos to distinguish a single successful blast from deliberate timing at the fountain.

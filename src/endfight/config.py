@@ -17,10 +17,12 @@ _defaults = (
 )
 ROOT = Path(os.environ.get("ENDFIGHT_ROOT", _defaults))
 ARMS = tuple(f"R{i}" for i in range(8))
+BED_ARM = "BedStrat"
+TRAINABLE_ARMS = (*ARMS, BED_ARM)
 
 
 def load_config(name: str) -> dict:
-    if name not in {"encounter", "ppo", "rewards"}:
+    if name not in {"encounter", "ppo", "rewards", "bed_strat"}:
         raise ValueError(f"Unknown configuration {name!r}")
     with (ROOT / "configs" / f"{name}.yaml").open() as stream:
         return yaml.safe_load(stream)

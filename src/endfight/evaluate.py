@@ -18,7 +18,7 @@ from .config import config_digest, load_starts
 from .envs import InvalidEpisode, make_env
 from .model import build_ppo, choose_action
 from .recording import Recording
-from .provenance import verify_game_inputs
+from .provenance import implementation_digest, verify_game_inputs, verify_implementation
 
 
 def evaluate(
@@ -49,6 +49,7 @@ def evaluate(
 
 def _evaluate_locked(run_dir, split, device, video, env_factory, parent, demo_start):
     state = checkpoint.load(run_dir)
+    verify_implementation(run_dir, state, implementation_digest())
     if state["digest"] != config_digest():
         raise ValueError("checkpoint configuration digest differs from current inputs")
     if state.get("scope") == "smoke" and (

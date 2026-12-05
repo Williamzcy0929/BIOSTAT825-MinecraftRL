@@ -14,4 +14,4 @@ matrix_row
 start_display
 args=(--arm "$arm" --seed "$seed" --run-dir "$run" --device cuda)
 if [[ -f "$run/checkpoints/latest.json" ]]; then args+=(--resume); fi
-exec "$PYTHON" -m endfight.train "${args[@]}"
+run_with_signals "$PYTHON" -m endfight.train "${args[@]}"

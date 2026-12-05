@@ -245,15 +245,17 @@ class EndFight(gym.Env):
             # are distinct from simply holding an explosive or using food.
             attempt = bool((keys["attack"] and not self.attack_held) or bow_release)
             self.attack_held = keys["attack"]
+            bed_target_use = False
             if keys["use"]:
                 target = before.get("target_block")
                 attempt |= target == "minecraft:tnt" and hand in (
                     "diamond_sword",
                     "diamond_pickaxe",
                 )
-                attempt |= bool(
+                bed_target_use = bool(
                     target and target.endswith("_bed") and not keys["sneak"]
                 )
+                attempt |= bed_target_use
             attempted |= attempt
             self.held = self.held + 1 if keys["use"] else 0
             flint = hand in ("diamond_sword", "diamond_pickaxe") and keys["use"]
@@ -288,6 +290,7 @@ class EndFight(gym.Env):
             )
             tick_behavior.append(
                 {
+                    "bed_target_use": bed_target_use,
                     "eligible": before["eligible"],
                     "danger": before["danger"],
                     "recovering": before["recovering"],

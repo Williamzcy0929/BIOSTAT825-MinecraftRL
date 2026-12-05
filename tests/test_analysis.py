@@ -1,3 +1,4 @@
+import csv
 import json
 
 import pytest
@@ -99,6 +100,7 @@ def test_report_compares_only_matched_inputs_and_starts(tmp_path):
             arm=arm,
             seed=0,
             scope="formal",
+            implementation_digest="source-sha",
             ppo=load_config("ppo"),
             git="test",
             encounter={},
@@ -127,7 +129,10 @@ def test_report_compares_only_matched_inputs_and_starts(tmp_path):
     output = tmp_path / "report"
     report = summarize(tmp_path, output, allow_partial=True)
     assert len(report) == 2 and report[0]["episodes"] == 16
-    assert "0.0" in (output / "paired_differences.csv").read_text()
+    with (output / "paired_differences.csv").open() as stream:
+        contrast = next(csv.DictReader(stream))
+    assert int(contrast["paired_starts"]) == 16
+    assert float(contrast["paired_win_rate_difference"]) == 0
     for key, value in [
         ("game_inputs", {"templates": {"a": "changed"}}),
         ("ppo", {**metadata["ppo"], "rollout": 512}),

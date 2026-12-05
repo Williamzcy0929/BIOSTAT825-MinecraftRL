@@ -20,11 +20,16 @@ from tianshou.utils.torch_utils import policy_within_training_step
 
 from . import checkpoint
 from .analysis import EpisodeMetrics
-from .config import config_digest, load_config, load_starts
+from .config import BED_ARM, TRAINABLE_ARMS, config_digest, load_config, load_starts
 from .envs import InvalidEpisode, make_env
 from .evaluate import evaluate
 from .model import build_ppo, choose_action
-from .provenance import game_inputs, verify_game_inputs
+from .provenance import (
+    game_inputs,
+    implementation_digest,
+    verify_game_inputs,
+    verify_implementation,
+)
 
 
 def train(
@@ -88,9 +93,11 @@ def _train_locked(
         torch.backends.cudnn.benchmark = False
     config = dict(load_config("ppo"))
     digest = config_digest()
+    implementation = implementation_digest()
     latest = run_dir / "checkpoints" / "latest.json"
     if resume and latest.exists():
         state = checkpoint.load(run_dir)
+        verify_implementation(run_dir, state, implementation)
         if (state["arm"], state["seed"], state["digest"]) != (arm, seed, digest):
             raise ValueError("resume arm, seed or configuration mismatch")
         config = state["config"].copy()
@@ -113,7 +120,11 @@ def _train_locked(
                 "single-start smoke training requires validation interval zero"
             )
         validation_interval = 0
-    scope = "smoke" if smoke_start is not None else "formal"
+    scope = (
+        "smoke"
+        if smoke_start is not None
+        else ("strategy" if arm == BED_ARM else "formal")
+    )
     for key, value in (
         ("steps", steps),
         ("rollout", rollout),
@@ -164,7 +175,9 @@ def _train_locked(
             checkpoint.restore_rng(state["rng"])
         else:
             provenance = {
+                "implementation_digest": implementation,
                 "scope": scope,
+                "bed_strategy": load_config("bed_strat") if arm == BED_ARM else None,
                 "smoke_start": smoke_start,
                 "arm": arm,
                 "seed": seed,
@@ -201,6 +214,7 @@ def _train_locked(
                     "seed": seed,
                     "config": config,
                     "digest": digest,
+                    "implementation_digest": implementation,
                     "steps": committed,
                     "update": update,
                     "episode": episode,
@@ -406,7 +420,7 @@ def _train_locked(
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--arm", required=True, choices=[f"R{i}" for i in range(8)])
+    parser.add_argument("--arm", required=True, choices=TRAINABLE_ARMS)
     parser.add_argument("--seed", required=True, type=int, choices=[0, 1, 2])
     parser.add_argument("--run-dir", required=True, type=Path)
     parser.add_argument("--device", default="cpu")

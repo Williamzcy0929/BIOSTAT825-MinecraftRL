@@ -24,3 +24,14 @@ Every accepted health change records before and after HP and an episode-unique e
 Crystal removal is recorded at the removal call before its secondary explosion. Each original UUID can contribute once. The held-item manager moves one existing bed into an empty eighth hotbar slot after a four-tick decision with the use key released. The packet includes the source slot and total counts before and after each transfer.
 
 Attack-opportunity labels use an unobstructed ray to a dragon body part and either a sword in vanilla interaction range or an available bow with an arrow within 64 blocks during an arrow-vulnerable phase. A dying dragon, active recovery, nearby dragon breath or an imminent TNT explosion excludes the window. Low player HP alone leaves an otherwise available opportunity eligible. The 64-block range and danger cutoffs are operational annotations to audit against videos. These fields are privileged evaluation telemetry.
+
+## Explosive attribution diagnostic
+
+From the repository root with a verified train template and staged runtime, run the following command. The diagnostic uses its own disposable episode directory. It freezes the dragon's AI, gives the player resistance, places each test block near the observed head and positions the player within interaction range. After the client's crosshair identifies the actual block, the normal one-tick use action triggers the bed or lights the TNT with the offhand flint and steel. The test requires a post-mitigation dragon HP loss with a matching cause and records all commands and events. With two TNT blocks placed two blocks apart, the chain check requires two distinct primed-TNT UUIDs to cause accepted damage from one flint use. The optional death-flight check uses a privileged lethal hit to verify the deferred final HP and surviving win.
+
+```sh
+PYTHONPATH=src python mod/endfight-events/probe_explosives.py \
+    --tnt-chain --death-flight --output explosives-diagnostic.jsonl
+```
+
+Add `--arm BedStrat --place-bed` to exercise the optional reward. With this option the probe prepares a support and positions the player, selects the bed slot, places one of the four inventory beds, releases use, and activates the placed bed with ordinary policy actions. It checks that placement consumes exactly one bed and pays zero bonus. Replay the recorded decisions with `python -m endfight.bed_study check`.

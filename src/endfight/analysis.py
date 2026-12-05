@@ -23,6 +23,11 @@ class EpisodeMetrics:
         self.passive_hits = 0
         self.attacks = self.hits = self.repeat_ticks = 0
         self.gross = self.record = self.healing = self.crystals = 0.0
+        self.bed_damage = self.bed_progress = self.bed_self_damage = self.bed_bonus = (
+            0.0
+        )
+        self.bed_blasts = 0
+        self.bed_use_decisions = 0
         self.maximum = self.minimum = self.hp = 200.0
         self.outcome, self.cause = "ongoing", "none"
         self.first_hit = self.first_crystal = None
@@ -63,6 +68,9 @@ class EpisodeMetrics:
                 )
             for tick in trace["tick_behavior"]:
                 self._observe_window(tick)
+            self.bed_use_decisions += int(
+                any(t.get("bed_target_use") for t in trace["tick_behavior"])
+            )
         else:
             self._observe_window({**trace, "hit": gross > 0})
         self.decisions += 1
@@ -75,6 +83,11 @@ class EpisodeMetrics:
         if broken > 0 and self.first_crystal is None:
             self.first_crystal = self.decisions
         self.crystals += broken
+        self.bed_damage += trace.get("bed_damage", 0)
+        self.bed_progress += trace.get("bed_new_progress", 0)
+        self.bed_self_damage += trace.get("bed_self_damage", 0)
+        self.bed_blasts += trace.get("damaging_bed_blasts", 0)
+        self.bed_bonus += trace.get("bed_bonus", 0)
         self.gross += gross
         self.record += new
         self.healing += trace.get("healing", 0)
@@ -108,6 +121,12 @@ class EpisodeMetrics:
             "first_hit_decision": self.first_hit,
             "first_crystal_decision": self.first_crystal,
             "crystals_destroyed": self.crystals,
+            "bed_damage": self.bed_damage,
+            "bed_new_progress": self.bed_progress,
+            "bed_self_damage": self.bed_self_damage,
+            "damaging_bed_blasts": self.bed_blasts,
+            "bed_target_use_decisions": self.bed_use_decisions,
+            "bed_bonus": self.bed_bonus,
             "min_hp": self.minimum,
             "final_hp": self.hp,
             "reached_50pct": int(self.minimum <= self.maximum * 0.5),
@@ -146,9 +165,17 @@ def rescore(path, output):
                 raise ValueError(
                     f"Nonconsecutive decisions at {key}: expected {decision}"
                 )
-            scores = acc.step(row["events"], row["outcome"], row["death_source"])[
-                "scores"
-            ]
+            result = acc.step(row["events"], row["outcome"], row["death_source"])
+            scores = result["scores"]
+            if (
+                "strategy_scores" in row
+                and row["strategy_scores"] != result["strategy_scores"]
+                or "reward" in row
+                and not math.isclose(row["reward"], result["reward"], abs_tol=1e-6)
+            ):
+                raise ValueError(
+                    f"Recorded strategy or selected reward differs at {key}, step {decision}"
+                )
             if row.get("scores") and any(
                 not math.isclose(scores[a], row["scores"][a], abs_tol=1e-6)
                 for a in ARMS
@@ -164,6 +191,7 @@ def rescore(path, output):
                         "episode": key[2],
                         "decision": row["decision"],
                         "scores": scores,
+                        "strategy_scores": result["strategy_scores"],
                     }
                 )
                 + "\n"
@@ -246,6 +274,20 @@ def _by_start(path, arm, seed, split):
     return episodes
 
 
+def protocol_signature(meta):
+    return tuple(
+        meta[k]
+        for k in (
+            "implementation_digest",
+            "ppo",
+            "game_inputs",
+            "encounter",
+            "starts",
+            "rewards",
+        )
+    )
+
+
 def summarize(experiment: Path, output: Path, allow_partial=False):
     groups, by_seed, contrasts, validation, exposures = {}, [], [], [], []
     protocol = None
@@ -264,14 +306,7 @@ def summarize(experiment: Path, output: Path, allow_partial=False):
             raise ValueError(
                 f"Configuration differs from the active experiment in {run}"
             )
-        resolved = (
-            meta["ppo"],
-            meta["game_inputs"],
-            meta["encounter"],
-            meta["starts"],
-            meta["rewards"],
-            meta.get("git"),
-        )
+        resolved = protocol_signature(meta)
         if protocol is not None and resolved != protocol:
             raise ValueError(
                 f"Resolved PPO settings, implementation or game inputs differ in {run}"

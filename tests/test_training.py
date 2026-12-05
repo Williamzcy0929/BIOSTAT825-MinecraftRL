@@ -192,6 +192,36 @@ def test_retry_rolls_back_invalid_segment(tmp_path):
     assert checkpoint.load(tmp_path)["next_start"] == 2
 
 
+def test_changed_python_source_rejected_on_resume_and_evaluation(tmp_path, monkeypatch):
+    import importlib
+
+    torch.set_num_threads(1)
+    options = dict(
+        arm="BedStrat",
+        seed=0,
+        run_dir=tmp_path,
+        steps=4,
+        rollout=4,
+        validation_interval=0,
+        env_factory=TinyEnv,
+    )
+    train(**options)
+    meta = json.loads((tmp_path / "run.json").read_text())
+    assert meta["scope"] == "strategy" and meta["bed_strategy"]["reference"] == "R5"
+    assert (
+        checkpoint.load(tmp_path)["implementation_digest"]
+        == meta["implementation_digest"]
+    )
+    for module in ("endfight.train", "endfight.evaluate"):
+        monkeypatch.setattr(
+            importlib.import_module(module), "implementation_digest", lambda: "changed"
+        )
+    with pytest.raises(ValueError, match="implementation fingerprint"):
+        train(**options, resume=True)
+    with pytest.raises(ValueError, match="implementation fingerprint"):
+        evaluate(tmp_path, env_factory=TinyEnv, video=False)
+
+
 def test_resume_restarts_open_game_without_terminal(tmp_path):
     class LongEpisode(TinyEnv):
         length = 8

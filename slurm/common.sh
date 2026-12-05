@@ -12,21 +12,33 @@ case "$ENDFIGHT_DATA" in /*) ;; *) echo "Use an absolute ENDFIGHT_DATA path" >&2
 export ENDFIGHT_TEMPLATES="${ENDFIGHT_TEMPLATES:-$ENDFIGHT_DATA/templates}"
 export ENDFIGHT_RUNTIME="${ENDFIGHT_RUNTIME:-$ENDFIGHT_DATA/runtime}"
 export ENDFIGHT_EXPERIMENT="${ENDFIGHT_EXPERIMENT:-$ENDFIGHT_DATA/runs/dragon-v1}"
-if [[ -z ${ENDFIGHT_SCRATCH:-} ]]; then
-    scratch_parent="${SLURM_TMPDIR:-${TMPDIR:-/tmp}}"
-    if [[ -z ${SLURM_TMPDIR:-} && -w /scratch ]]; then scratch_parent=/scratch; fi
-    ENDFIGHT_SCRATCH=$(mktemp -d "$scratch_parent/endfight-${SLURM_JOB_ID:-local}-XXXXXX")
-    export ENDFIGHT_SCRATCH
-fi
-mkdir -p "$ENDFIGHT_SCRATCH" "$ENDFIGHT_DATA"
+scratch_parent="${ENDFIGHT_SCRATCH:-${SLURM_TMPDIR:-${TMPDIR:-/tmp}}}"
+if [[ -z ${ENDFIGHT_SCRATCH:-} && -z ${SLURM_TMPDIR:-} && -w /scratch ]]; then scratch_parent=/scratch; fi
+mkdir -p "$scratch_parent" "$ENDFIGHT_DATA"
 if [[ -n ${ENDFIGHT_IMAGE:-} && -z ${ENDFIGHT_IN_CONTAINER:-} ]]; then
     gpu_flags=()
     if [[ ${ENDFIGHT_NEEDS_GPU:-0} == 1 ]]; then gpu_flags+=(--nv); fi
     export ENDFIGHT_IN_CONTAINER=1
     exec apptainer exec "${gpu_flags[@]}" \
-        --bind "$ENDFIGHT_ROOT,$ENDFIGHT_DATA,$ENDFIGHT_SCRATCH" "$ENDFIGHT_IMAGE" \
+        --bind "$ENDFIGHT_ROOT,$ENDFIGHT_DATA,$scratch_parent" "$ENDFIGHT_IMAGE" \
         bash "$ENDFIGHT_ROOT/slurm/$ENDFIGHT_JOB.sbatch"
 fi
+owned_scratch=$(mktemp -d "$scratch_parent/endfight-${SLURM_JOB_ID:-local}-XXXXXX")
+readonly owned_scratch
+export ENDFIGHT_SCRATCH="$owned_scratch"
+xvfb_pid=
+cleanup_job() {
+    if [[ -n "$xvfb_pid" ]]; then kill "$xvfb_pid" 2>/dev/null || true; fi
+    local log
+    for log in "$owned_scratch"/endfight-error-*.log; do
+        [[ -f "$log" ]] || continue
+        mkdir -p "$ENDFIGHT_DATA/logs/runtime-${SLURM_JOB_ID:-$$}"
+        cp "$log" "$ENDFIGHT_DATA/logs/runtime-${SLURM_JOB_ID:-$$}/"
+    done
+    # Only this freshly allocated child belongs to the job.
+    rm -rf -- "$owned_scratch"
+}
+trap cleanup_job EXIT
 export PYTHONPATH="$ENDFIGHT_ROOT/src${PYTHONPATH:+:$PYTHONPATH}"
 export GRADLE_USER_HOME="${ENDFIGHT_GRADLE_CACHE:-$ENDFIGHT_DATA/gradle}"
 export MPLCONFIGDIR="$ENDFIGHT_SCRATCH/matplotlib"
@@ -61,7 +73,6 @@ PY
     Xvfb -displayfd 3 -screen 0 800x600x24 -nolisten tcp +extension GLX \
         3>"$display_file" >"$ENDFIGHT_SCRATCH/xvfb.log" 2>&1 &
     xvfb_pid=$!
-    trap 'kill "$xvfb_pid" 2>/dev/null || true' EXIT
     for ((i=0; i<100; i++)); do
         if [[ -s "$display_file" ]]; then
             export DISPLAY=":$(cat "$display_file")"
@@ -77,9 +88,33 @@ PY
 
 matrix_row() {
     # Header is line one. The manifest carries the exact seed and reward.
-    local row
-    row=$(awk -F '\t' -v id="$SLURM_ARRAY_TASK_ID" 'NR>1 && $1==id {print $2,$3}' manifests/runs.tsv)
+    local row manifest prefix
+    case "${ENDFIGHT_SERIES:-main}" in
+        main) manifest=manifests/runs.tsv; prefix="$ENDFIGHT_EXPERIMENT" ;;
+        bed) manifest=manifests/bed_runs.tsv; prefix="$ENDFIGHT_EXPERIMENT/extensions" ;;
+        *) echo "Unknown experiment series" >&2; return 2 ;;
+    esac
+    row=$(awk -F '\t' -v id="$SLURM_ARRAY_TASK_ID" 'NR>1 && $1==id {print $2,$3}' "$manifest")
     read -r arm seed <<< "$row"
-    [[ "$arm" =~ ^R[0-7]$ && "$seed" =~ ^[0-2]$ ]]
-    run="$ENDFIGHT_EXPERIMENT/$arm/$seed"
+    if [[ ! "$arm" =~ ^(R[0-7]|BedStrat)$ || ! "$seed" =~ ^[0-2]$ ]]; then
+        echo "No valid row for task $SLURM_ARRAY_TASK_ID in $manifest" >&2
+        return 2
+    fi
+    run="$prefix/$arm/$seed"
+}
+
+run_with_signals() {
+    local child status interrupted requested=""
+    trap 'requested=USR1; interrupted=1; [[ -z ${child:-} ]] || kill -USR1 "$child" 2>/dev/null || true' USR1
+    trap 'requested=TERM; interrupted=1; [[ -z ${child:-} ]] || kill -TERM "$child" 2>/dev/null || true' TERM
+    "$@" &
+    child=$!
+    if [[ -n "$requested" ]]; then kill -s "$requested" "$child" 2>/dev/null || true; fi
+    while true; do
+        interrupted=0
+        if wait "$child"; then status=0; else status=$?; fi
+        if [[ "$interrupted" == 0 ]]; then break; fi
+    done
+    trap - USR1 TERM
+    return "$status"
 }
