@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "minecraft-rl-endfight"
+version = "0.1.0"
+description = "Matched PPO reward experiments in the Minecraft End"
+requires-python = ">=3.11,<3.12"
+dependencies = ["PyYAML==6.0.3"]
+
+[project.optional-dependencies]
+study = [
+    "craftground==2.7.4",
+    "craftground-runtime-mc121==0.1.0",
+    "gymnasium==0.28.1",
+    "tianshou==2.0.1",
+    "numpy==1.26.4",
+    "torch==2.5.1",
+    "cmake==3.31.6",
+    "imageio==2.37.0",
+    "imageio-ffmpeg==0.6.0",
+]
+test = ["pytest==8.4.2"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

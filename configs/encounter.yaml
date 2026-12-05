@@ -1,0 +1,25 @@
+minecraft_version: "1.21"
+dimension: minecraft:the_end
+difficulty: normal
+game_mode: survival
+image_size: 192
+frame_stack: 4
+action_repeat: 4
+horizon_ticks: 18000
+action_count: 49
+initial_crystals: 10
+dragon_max_hp: 200
+player_max_hp: 20
+beds: 4
+inventory:
+  hotbar: [diamond_sword, bow, diamond_pickaxe, cobblestone, cooked_beef, water_bucket, golden_apple, white_bed, tnt]
+  arrow: 1
+  cobblestone: 256
+  cooked_beef: 32
+  golden_apple: 8
+  tnt: 64
+  offhand: flint_and_steel
+  armor: diamond
+  protection: 2
+  infinity: 1
+  unbreaking: 3

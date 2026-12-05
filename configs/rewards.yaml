@@ -1,0 +1,14 @@
+dragon_max_hp: 200.0
+player_max_hp: 20.0
+initial_crystals: 10
+crystal_budget: 0.20
+near_win_max: 0.25
+arms:
+  R0: {terminal: win, damage: none}
+  R1: {terminal: outcome, damage: none}
+  R2: {terminal: outcome, damage: gross}
+  R3: {terminal: outcome, damage: gross, player_cost: true}
+  R4: {terminal: outcome, damage: record}
+  R5: {terminal: outcome, damage: record, crystals: true}
+  R6: {terminal: capped, damage: record, crystals: true}
+  R7: {terminal: graded, damage: record, crystals: true}
