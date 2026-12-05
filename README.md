@@ -2,7 +2,7 @@
 
 Compare eight reward functions for a Tianshou PPO agent fighting the Minecraft Java 1.21 Ender Dragon. Every policy starts in the End with the same equipment, a full-health dragon, ten healing crystals and zero Endermen. Success means killing the dragon and surviving. The experiment asks whether useful but incomplete signals such as cumulative damage encourage repeated damage to healed HP or excessive avoidance.
 
-The [research plan](plan.md) defines the hypotheses. [AGENTS.md](AGENTS.md) gives collaborators the experimental and implementation conventions.
+The default study completes the eight-reward comparison first, then compares R5, weapon-neutral BurstDPS and bed-specific BedStrat on paired seeds and starts. MoE and policy distillation are optional after both stages. The [research plan](plan.md) defines the hypotheses. [AGENTS.md](AGENTS.md) lists required deliverables and collaborator conventions.
 
 Windows users can run the real encounter in x86-64 WSL 2 and replay reward fixtures in native PowerShell. [Windows setup and verification](docs/windows.md)
 
@@ -67,58 +67,49 @@ Two Linux runtime options are supported. Use site packages/modules providing Pyt
 ```bash
 export ENDFIGHT_ROOT="$PWD"
 export ENDFIGHT_DATA=/path/to/persistent/project/endfight-v1
+export ENDFIGHT_EXPERIMENT="$ENDFIGHT_DATA/runs/dragon-burst-v1"
 export DCC_ACCOUNT=your_slurm_account
 export CPU_PARTITION=common
 export GPU_PARTITION=gpu-common
-mkdir -p "$ENDFIGHT_DATA/logs"
 # Set ENDFIGHT_IMAGE here when using Apptainer.
-logs="$ENDFIGHT_DATA/logs/%x-%j.out"
-prep=$(sbatch --parsable -A "$DCC_ACCOUNT" -p "$CPU_PARTITION" -o "$logs" slurm/prepare.sbatch)
-smoke=$(sbatch --parsable -A "$DCC_ACCOUNT" -p "$GPU_PARTITION" -o "$logs" \
-    --dependency="afterok:${prep%%;*}" slurm/smoke.sbatch)
+bash slurm/submit_study.sh
 ```
 
-The smoke job performs a game probe, a short R2 PPO update and restart, and validation. Inspect its traces, effective hit count, return components, memory, and decision throughput before scheduling the study. The formal array maps 24 independent one-GPU jobs to the rows in `manifests/runs.tsv`. All rows are eligible together. For a smaller allocation, submit with a cap such as `--array=0-23%4`. Each matching evaluation can start when its training task succeeds. [GPU assignment by reward](AGENTS.md#assigning-independent-runs-to-gpus)
+The launcher prints each job ID. Preparation stages the dependencies and worlds. Smoke performs a game probe, a short R2 PPO update, a restart and validation. The two research stages then run in order.
 
-```bash
-train=$(sbatch --parsable -A "$DCC_ACCOUNT" -p "$GPU_PARTITION" -o "$logs" \
-    --dependency="afterok:${smoke%%;*}" slurm/train_array.sbatch)
-testjob=$(sbatch --parsable -A "$DCC_ACCOUNT" -p "$GPU_PARTITION" -o "$logs" \
-    --dependency="aftercorr:${train%%;*}" slurm/evaluate_array.sbatch)
-sbatch -A "$DCC_ACCOUNT" -p "$CPU_PARTITION" -o "$logs" \
-    --dependency="afterok:${testjob%%;*}" slurm/summarize.sbatch
-```
+1. **General rewards.** The 24 one-GPU tasks in `manifests/runs.tsv` train R0–R7. Each evaluation follows its matching training task via `aftercorr`. Once all 24 evaluations succeed, the main summary writes `report/`.
+2. **Bed-strategy exploration.** Successful completion of the main summary releases the six rows in `manifests/bed_runs.tsv`. Tasks 0–2 train BedStrat, and 3–5 train BurstDPS. Their evaluations follow the matching indices. The three-way report reuses the three Stage 1 R5 evaluations. [GPU assignment and manual retries](AGENTS.md#assigning-independent-runs-to-gpus)
 
-Each arm gets seeds 0, 1, 2 and 65,536 valid training decisions per seed. At a fixed update boundary the learner atomically publishes a checkpoint and its log offsets. A pre-walltime signal requests a stop. Re-submit interrupted array indices (for example `sbatch --array=2,8 ... slurm/train_array.sbatch`) with the same experiment directory to resume. Reattach downstream dependencies to the successful replacement job. The launcher rejects conflicting writers and changes to the recorded game inputs. A resumed partial episode is logged as an interruption and restarts from a scheduled snapshot.
+Each arm gets seeds 0, 1, 2 and 65,536 valid training decisions per seed. At a fixed update boundary the learner atomically publishes a checkpoint and its log offsets. A pre-walltime signal requests a stop. Resubmit interrupted indices with the same series and experiment directory to resume. Reattach downstream dependencies to the successful replacement job. A resumed partial episode is logged as an interruption and restarts from a scheduled snapshot. Use a fresh experiment directory for this revision. All three compared arms must share the same code, configuration and staged game fingerprints.
 
 ## Results and interpretation
 
-The default root is `$ENDFIGHT_DATA/runs/dragon-v1/<arm>/<seed>/`. A run contains:
+Stage 1 runs live under `$ENDFIGHT_EXPERIMENT/<arm>/<seed>/` and Stage 2 runs under `$ENDFIGHT_EXPERIMENT/extensions/<arm>/<seed>/`. A run contains the following files.
 
 - `run.json` with resolved settings, Git revision, staged bridge, dependency locks and world-template fingerprints.
 - `checkpoints/latest.json` and atomic per-update PyTorch checkpoints containing the model, optimizer, RNGs, counters and log offsets.
 - `train/{traces,episodes,updates}.jsonl` with ordered combat events, physical outcomes, reward components, all eight scores, resource use and losses. Invalid attempts, if any, are recorded separately.
-- `eval/{validation,test}/update-*/` with one row per valid start and matching trajectories. Each reward and training seed produces one final test video at `eval/test/update-*/episode-0000.mp4`. It always shows `test-00/east`, the first of the 16 scheduled starts. The eight main rewards yield 24 videos. Enabling BedStrat adds 3.
+- `eval/{validation,test}/update-*/` with one row per valid start and matching trajectories. Each reward and training seed produces one final test video at `eval/test/update-*/episode-0000.mp4`. It always shows `test-00/east`, the first of the 16 scheduled starts. The two stages yield 24 and 6 videos respectively.
 
 Presentation videos use the live Minecraft camera, rendered at **1920 × 1080 (16:9)** and encoded as H.264 MP4 at 20 frames/s. Frame zero shows reset, followed by one frame per game tick through the actual terminal tick. The actor continues to see its 192 × 192 observations. Training and validation save metrics and traces without generating presentation videos. [Recording details](docs/video.md)
 
 The report tables show held-out wins/episodes for each seed, paired differences on the same starts, damage to healed HP, attack windows, low-HP deaths, and wins conditional on reaching low HP. A blank conditional rate has a zero denominator. Contiguous attack windows are heuristic annotations to check against video. A successful direct kill with crystals standing counts as a win.
 
 ```bash
-experiment="$ENDFIGHT_DATA/runs/dragon-v1"
+experiment="$ENDFIGHT_EXPERIMENT"
 python -m endfight.analysis summarize "$experiment" "$experiment/report"
 python -m endfight.analysis plot "$experiment/report"
 python -m endfight.analysis rescore "$experiment/R2/0/train/traces.jsonl" rescored.jsonl
 python -m endfight.analysis blind-review "$experiment" "$experiment/review"
 ```
 
-For a blinded review, give the annotator `clips/` and `review.csv`. Keep `researcher_key.csv` for matching labels back to game events. All eight arms belong in the main results. MoE and distillation are optional future extensions.
+For a blinded review, give the annotator `clips/` and `review.csv`. Keep `researcher_key.csv` for matching labels back to game events. All eight general rewards belong in the main results.
 
-## Optional bed-strategy experiment
+## Stage 2 bed-strategy comparison
 
-BedStrat tests whether an explicit preference for effective bed use changes the policy. The matched R5 control already rewards dragon and crystal progress. BedStrat adds `0.50 × new dragon HP removed by player-triggered bed blasts / 200`. The extra reward is bounded by 0.50 per episode. For example, if the previous minimum was 140 HP, the dragon healed to 160, and a bed drops it to 120, the bonus is `0.50 × 20 / 200 = 0.05`. Selection, placement, misses, repeat damage after healing, TNT damage and self-damage add zero to this term. Both arms use the same setup and terminal reward. [Study design](plan.md#optional-strategy-study-with-beds)
+R5 rewards survival outcomes, new-low dragon HP and crystal progress. BedStrat adds `0.50 × new-low HP removed by player-triggered bed blasts / 200`. BurstDPS adds `0.50 × increase in the best 40-tick new-low HP sum / 200`. Every weapon contributes to that rolling record on the same terms. The window uses exact server ticks from reset. Healing and a later return to the previous HP minimum earn zero extra credit. Both bonuses have a 0.50 per-episode cap. [Study design](plan.md#stage-2-bed-strategy-exploration)
 
-Replay a small trace from the real client and compare R5 and BedStrat at every decision. This check needs Python and PyYAML. In the included 35-decision recording, one bed dealt 41.83733 HP of damage. Only 38.83733 HP set a new record, for an extra 0.097093325. Two earlier TNT damage events and crystal healing appear in the same recording. The fixture preserves server events from a controlled diagnostic with a preplaced bed, a stationary dragon and a protected player.
+Replay the real client fixtures to check all three scores at every decision. This check needs Python and PyYAML. In the 35-decision recording, 38.83733 HP from a bed set a new low after crystal healing. BedStrat earns an extra 0.097093325. The bed and earlier TNT hit fell in one 40-tick window, giving 35.77302 peak effective HP/s and a BurstDPS bonus of 0.1788651. This controlled diagnostic used a preplaced bed, a stationary dragon and a protected player.
 
 ```bash
 python -m endfight.bed_study check tests/fixtures/real_bed_tnt.jsonl
@@ -130,20 +121,15 @@ The second recording includes the full action sequence under BedStrat. The bed c
 To repeat the full action sequence, use the prepared real client and a fresh output filename. The player selects a bed from the fixed inventory, places it and activates it using ordinary policy actions. The diagnostic sets up the support, player protection and dragon positioning.
 
 ```bash
-python mod/endfight-events/probe_explosives.py --arm BedStrat --place-bed \
+python mod/endfight-events/probe_explosives.py --arm BurstDPS --place-bed \
     --output "$ENDFIGHT_DATA/bed-probe.jsonl"
 python -m endfight.bed_study check "$ENDFIGHT_DATA/bed-probe.jsonl"
 ```
 
-On DCC the separate three-row array uses seeds 0, 1 and 2. Reuse the completed R5 control from the main experiment. With the variables and job IDs from the DCC commands above, submit the extension and its paired report.
+The default launcher generates the report under `$ENDFIGHT_EXPERIMENT/bed-report/`. Run the same comparison locally against completed runs with this command.
 
 ```bash
-bedtrain=$(ENDFIGHT_SERIES=bed sbatch --parsable --array=0-2 -A "$DCC_ACCOUNT" \
-    -p "$GPU_PARTITION" -o "$logs" --dependency="afterok:${smoke%%;*}" slurm/train_array.sbatch)
-bedeval=$(ENDFIGHT_SERIES=bed sbatch --parsable --array=0-2 -A "$DCC_ACCOUNT" \
-    -p "$GPU_PARTITION" -o "$logs" --dependency="aftercorr:${bedtrain%%;*}" slurm/evaluate_array.sbatch)
-ENDFIGHT_SERIES=bed sbatch -A "$DCC_ACCOUNT" -p "$CPU_PARTITION" -o "$logs" \
-    --dependency="afterok:${testjob%%;*}_15:${testjob%%;*}_16:${testjob%%;*}_17:${bedeval%%;*}" slurm/summarize.sbatch
+python -m endfight.bed_study compare "$ENDFIGHT_EXPERIMENT" "$ENDFIGHT_EXPERIMENT/bed-report"
 ```
 
-The experiment root contains `extensions/BedStrat/<seed>/` and `bed-report/`. The latter contains per-seed counts of training decisions earning the bonus, held-out bed use, damage, self-damage and wins, plus paired differences on the same starts. Use the videos to distinguish a single successful blast from deliberate timing at the fountain.
+`bed_by_seed.csv` contains one row per seed and policy. Both bonus-exposure counts describe what that trajectory would earn under each reward. PPO trains only on the selected reward. `strategy_paired.csv` reports all three treatment-minus-control contrasts on identical starts, including surviving wins, damaging-bed episodes, timeouts, peak effective DPS and elapsed ticks on jointly won starts. `bed_vs_R5_paired.csv` retains the direct BedStrat–R5 comparison. Use the event-aligned videos to check whether a policy placed and detonated a bed during a dragon approach.

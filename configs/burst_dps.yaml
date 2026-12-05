@@ -1,0 +1,4 @@
+name: BurstDPS
+reference: R5
+window_ticks: 40
+peak_progress_weight: 0.50

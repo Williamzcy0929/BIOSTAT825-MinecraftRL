@@ -1,9 +1,10 @@
-"""Score one ordered server event stream under all eight rewards."""
+"""Score the eight formal rewards and the two exploratory rewards on one event stream."""
 
 import math
+from collections import deque
 from collections.abc import Iterable, Mapping
 
-from .config import ARMS, BED_ARM, TRAINABLE_ARMS, load_config
+from .config import ARMS, BED_ARM, BURST_ARM, TRAINABLE_ARMS, load_config
 
 
 def _direct_bed_damage(event):
@@ -29,6 +30,11 @@ class RewardAccumulator:
             raise ValueError(f"Invalid experiment arms or selected reward {arm!r}")
         self.arm = arm
         self.bed_weight = load_config("bed_strat")["bed_progress_weight"]
+        burst = load_config("burst_dps")
+        self.window_ticks = burst["window_ticks"]
+        self.burst_weight = burst["peak_progress_weight"]
+        self.recent_progress = deque()
+        self.peak_hp = 0.0
         self.damaging_beds = set()
         self.dragon_max = float(self.config["dragon_max_hp"])
         self.player_max = float(self.config["player_max_hp"])
@@ -50,6 +56,34 @@ class RewardAccumulator:
             )
         return before, after
 
+    def _record_burst(self, tick, progress):
+        if tick is None:
+            if self.arm == BURST_ARM:
+                raise InvalidTrace(
+                    "BurstDPS needs a server tick for each new HP record"
+                )
+            # Older untimed event streams can still establish the original rewards.
+            self.peak_hp = None
+            return
+        if self.peak_hp is None:
+            return
+        if (
+            type(tick) is not int
+            or tick < 1
+            or (self.recent_progress and tick < self.recent_progress[-1][0])
+        ):
+            raise InvalidTrace(f"Invalid or out-of-order progress tick: {tick!r}")
+        # A nonnegative sliding sum can reach a new maximum only on a progress event.
+        while (
+            self.recent_progress
+            and self.recent_progress[0][0] <= tick - self.window_ticks
+        ):
+            self.recent_progress.popleft()
+        self.recent_progress.append((tick, progress))
+        self.peak_hp = max(
+            self.peak_hp, math.fsum(hp for _, hp in self.recent_progress)
+        )
+
     def step(
         self, events: Iterable[Mapping], outcome="ongoing", death_source="none"
     ) -> dict:
@@ -59,6 +93,7 @@ class RewardAccumulator:
             )
         gross = record = healing = player_damage = 0.0
         bed_damage = bed_record = bed_self_damage = 0.0
+        previous_peak = self.peak_hp
         new_blasts = 0
         crystals = 0
         repeated_ticks = set()
@@ -79,6 +114,8 @@ class RewardAccumulator:
                     first = max(0.0, self.minimum - self.dragon_hp)
                     gross += removed
                     record += first
+                    if first > 0:
+                        self._record_burst(event.get("tick"), first)
                     final_bed_hp = (
                         event.get("cause_id") in self.damaging_beds
                         and "damage_source" not in event
@@ -140,17 +177,27 @@ class RewardAccumulator:
             }
         scores = {name: sum(values.values()) for name, values in all_components.items()}
         bed_bonus = self.bed_weight * bed_record / self.dragon_max
-        strategy_score = scores["R5"] + bed_bonus
-        components = (
-            dict(all_components["R5"], bed_progress=bed_bonus)
-            if self.arm == BED_ARM
-            else all_components[self.arm]
-        )
+        strategy_scores = {BED_ARM: scores["R5"] + bed_bonus}
+        burst_bonus = peak_dps = None
+        if self.peak_hp is not None:
+            burst_bonus = (
+                self.burst_weight * (self.peak_hp - previous_peak) / self.dragon_max
+            )
+            peak_dps = self.peak_hp * 20 / self.window_ticks
+            strategy_scores[BURST_ARM] = scores["R5"] + burst_bonus
+        if self.arm == BED_ARM:
+            components = dict(all_components["R5"], bed_progress=bed_bonus)
+        elif self.arm == BURST_ARM:
+            components = dict(all_components["R5"], burst_progress=burst_bonus)
+        else:
+            components = all_components[self.arm]
         return {
-            "reward": strategy_score if self.arm == BED_ARM else scores[self.arm],
+            "reward": sum(components.values()),
             "components": components,
             "scores": scores,
-            "strategy_scores": {BED_ARM: strategy_score},
+            "strategy_scores": strategy_scores,
+            "burst_bonus": burst_bonus,
+            "peak_effective_dps": peak_dps,
             "bed_damage": bed_damage,
             "bed_new_progress": bed_record,
             "bed_self_damage": bed_self_damage,

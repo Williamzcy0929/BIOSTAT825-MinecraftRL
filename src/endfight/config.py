@@ -18,11 +18,13 @@ _defaults = (
 ROOT = Path(os.environ.get("ENDFIGHT_ROOT", _defaults))
 ARMS = tuple(f"R{i}" for i in range(8))
 BED_ARM = "BedStrat"
-TRAINABLE_ARMS = (*ARMS, BED_ARM)
+BURST_ARM = "BurstDPS"
+STRATEGY_CONFIGS = {BED_ARM: "bed_strat", BURST_ARM: "burst_dps"}
+TRAINABLE_ARMS = (*ARMS, *STRATEGY_CONFIGS)
 
 
 def load_config(name: str) -> dict:
-    if name not in {"encounter", "ppo", "rewards", "bed_strat"}:
+    if name not in {"encounter", "ppo", "rewards", *STRATEGY_CONFIGS.values()}:
         raise ValueError(f"Unknown configuration {name!r}")
     with (ROOT / "configs" / f"{name}.yaml").open() as stream:
         return yaml.safe_load(stream)

@@ -71,6 +71,7 @@ class TinyEnv:
                 {
                     "type": "dragon_hp",
                     "id": str(self.turn),
+                    "tick": 4 * self.turn,
                     "before": before,
                     "after": before - 1,
                     "player": True,
@@ -211,12 +212,17 @@ def test_retry_rolls_back_invalid_segment(tmp_path):
     assert checkpoint.load(tmp_path)["next_start"] == 2
 
 
-def test_changed_python_source_rejected_on_resume_and_evaluation(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    "arm,settings", [("BedStrat", "bed_strategy"), ("BurstDPS", "burst_dps")]
+)
+def test_changed_python_source_rejected_on_resume_and_evaluation(
+    tmp_path, monkeypatch, arm, settings
+):
     import importlib
 
     torch.set_num_threads(1)
     options = dict(
-        arm="BedStrat",
+        arm=arm,
         seed=0,
         run_dir=tmp_path,
         steps=4,
@@ -226,7 +232,13 @@ def test_changed_python_source_rejected_on_resume_and_evaluation(tmp_path, monke
     )
     train(**options)
     meta = json.loads((tmp_path / "run.json").read_text())
-    assert meta["scope"] == "strategy" and meta["bed_strategy"]["reference"] == "R5"
+    assert meta["scope"] == "strategy" and meta[settings]["reference"] == "R5"
+    if arm == "BurstDPS":
+        output = evaluate(tmp_path, env_factory=TinyEnv, video=False)
+        assert len(lines(output / "episodes.jsonl")) == 16
+        traces = lines(tmp_path / "train/traces.jsonl")
+        assert any(row["burst_bonus"] > 0 for row in traces)
+        assert all(row["reward"] == row["strategy_scores"][arm] for row in traces)
     assert (
         checkpoint.load(tmp_path)["implementation_digest"]
         == meta["implementation_digest"]

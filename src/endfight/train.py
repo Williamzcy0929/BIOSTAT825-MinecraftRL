@@ -20,7 +20,15 @@ from tianshou.utils.torch_utils import policy_within_training_step
 
 from . import checkpoint
 from .analysis import EpisodeMetrics
-from .config import BED_ARM, TRAINABLE_ARMS, config_digest, load_config, load_starts
+from .config import (
+    BED_ARM,
+    BURST_ARM,
+    STRATEGY_CONFIGS,
+    TRAINABLE_ARMS,
+    config_digest,
+    load_config,
+    load_starts,
+)
 from .envs import InvalidEpisode, make_env
 from .evaluate import evaluate
 from .model import build_ppo, choose_action
@@ -123,7 +131,7 @@ def _train_locked(
     scope = (
         "smoke"
         if smoke_start is not None
-        else ("strategy" if arm == BED_ARM else "formal")
+        else ("strategy" if arm in STRATEGY_CONFIGS else "formal")
     )
     for key, value in (
         ("steps", steps),
@@ -178,6 +186,7 @@ def _train_locked(
                 "implementation_digest": implementation,
                 "scope": scope,
                 "bed_strategy": load_config("bed_strat") if arm == BED_ARM else None,
+                "burst_dps": load_config("burst_dps") if arm == BURST_ARM else None,
                 "smoke_start": smoke_start,
                 "arm": arm,
                 "seed": seed,

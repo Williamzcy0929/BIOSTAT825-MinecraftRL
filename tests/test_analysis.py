@@ -78,6 +78,7 @@ def test_rescore_verifies_order_and_unique_repeat_ticks(tmp_path):
         outcome="timeout",
         death_source="none",
         scores=score["scores"],
+        strategy_scores={"BedStrat": score["strategy_scores"]["BedStrat"]},
     )
     path = tmp_path / "trace.jsonl"
     path.write_text(json.dumps(trace) + "\n")
@@ -85,6 +86,12 @@ def test_rescore_verifies_order_and_unique_repeat_ticks(tmp_path):
     assert json.loads((tmp_path / "scores.jsonl").read_text())["scores"][
         "R4"
     ] == pytest.approx(0.2)
+    assert json.loads((tmp_path / "scores.jsonl").read_text())["strategy_scores"][
+        "BurstDPS"
+    ] == pytest.approx(0.3)
+    path.write_text(json.dumps({**trace, "burst_bonus": 0.1}))
+    with pytest.raises(ValueError, match="strategy"):
+        rescore(path, tmp_path / "missing-burst-score.jsonl")
     path.write_text(json.dumps({**trace, "decision": 2}))
     with pytest.raises(ValueError, match="Nonconsecutive"):
         rescore(path, tmp_path / "bad.jsonl")

@@ -1,5 +1,6 @@
 """Exercise the shell launchers locally without a Slurm installation."""
 
+import json
 import os
 from pathlib import Path
 import signal
@@ -26,7 +27,15 @@ def job_env(directory):
 
 @pytest.mark.parametrize(
     "series,index,suffix",
-    [("main", 23, "R7/2"), ("bed", 2, "extensions/BedStrat/2"), ("bed", 3, None)],
+    [
+        ("main", 15, "R5/0"),
+        ("main", 23, "R7/2"),
+        ("main", 24, None),
+        ("bed", 2, "extensions/BedStrat/2"),
+        ("bed", 3, "extensions/BurstDPS/0"),
+        ("bed", 5, "extensions/BurstDPS/2"),
+        ("bed", 6, None),
+    ],
 )
 def test_run_matrix_and_owned_scratch(tmp_path, series, index, suffix):
     env = job_env(tmp_path)
@@ -54,6 +63,75 @@ def test_run_matrix_and_owned_scratch(tmp_path, series, index, suffix):
         run, private = result.stdout.splitlines()
         assert Path(run) == tmp_path / "experiment" / suffix
         assert Path(private).parent == scratch and not Path(private).exists()
+
+
+def test_default_submission_waits_for_the_main_report(tmp_path):
+    log = tmp_path / "jobs.jsonl"
+    sbatch = tmp_path / "sbatch"
+    sbatch.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, os, sys\nfrom pathlib import Path\n"
+        "p = Path(os.environ['JOB_LOG'])\n"
+        "number = len(p.read_text().splitlines()) if p.exists() else 0\n"
+        "with p.open('a') as f:\n"
+        "    print(json.dumps([os.environ['ENDFIGHT_SERIES'], sys.argv[1:]]), file=f)\n"
+        "print(f'{100 + number};dcc')\n"
+    )
+    sbatch.chmod(0o755)
+    subprocess.run(
+        ["bash", str(ROOT / "slurm/submit_study.sh")],
+        cwd=tmp_path,
+        env={
+            **job_env(tmp_path),
+            "DCC_ACCOUNT": "test",
+            "CPU_PARTITION": "cpu-test",
+            "GPU_PARTITION": "gpu-test",
+            "ENDFIGHT_SERIES": "bed",
+            "JOB_LOG": str(log),
+            "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
+        },
+        check=True,
+        capture_output=True,
+    )
+    jobs = [json.loads(line) for line in log.read_text().splitlines()]
+    assert [
+        (
+            series,
+            args[-1],
+            args[args.index("-p") + 1],
+            [a for a in args if a.startswith(("--array=", "--dependency="))],
+        )
+        for series, args in jobs
+    ] == [
+        ("main", "slurm/prepare.sbatch", "cpu-test", []),
+        ("main", "slurm/smoke.sbatch", "gpu-test", ["--dependency=afterok:100"]),
+        (
+            "main",
+            "slurm/train_array.sbatch",
+            "gpu-test",
+            ["--array=0-23", "--dependency=afterok:101"],
+        ),
+        (
+            "main",
+            "slurm/evaluate_array.sbatch",
+            "gpu-test",
+            ["--array=0-23", "--dependency=aftercorr:102"],
+        ),
+        ("main", "slurm/summarize.sbatch", "cpu-test", ["--dependency=afterok:103"]),
+        (
+            "bed",
+            "slurm/train_array.sbatch",
+            "gpu-test",
+            ["--array=0-5", "--dependency=afterok:104"],
+        ),
+        (
+            "bed",
+            "slurm/evaluate_array.sbatch",
+            "gpu-test",
+            ["--array=0-5", "--dependency=aftercorr:105"],
+        ),
+        ("bed", "slurm/summarize.sbatch", "cpu-test", ["--dependency=afterok:106"]),
+    ]
 
 
 def test_walltime_signal_reaches_the_learner_and_preserves_exit_status(tmp_path):

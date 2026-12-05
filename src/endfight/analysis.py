@@ -11,7 +11,7 @@ import statistics
 from collections import defaultdict
 from pathlib import Path
 
-from .config import ARMS, config_digest, load_starts, rows
+from .config import ARMS, BED_ARM, BURST_ARM, config_digest, load_starts, rows
 from .rewards import RewardAccumulator
 
 
@@ -28,6 +28,7 @@ class EpisodeMetrics:
         )
         self.bed_blasts = 0
         self.bed_use_decisions = 0
+        self.peak_effective_dps = None
         self.maximum = self.minimum = self.hp = 200.0
         self.outcome, self.cause = "ongoing", "none"
         self.first_hit = self.first_crystal = None
@@ -88,6 +89,7 @@ class EpisodeMetrics:
         self.bed_self_damage += trace.get("bed_self_damage", 0)
         self.bed_blasts += trace.get("damaging_bed_blasts", 0)
         self.bed_bonus += trace.get("bed_bonus", 0)
+        self.peak_effective_dps = trace.get("peak_effective_dps")
         self.gross += gross
         self.record += new
         self.healing += trace.get("healing", 0)
@@ -127,6 +129,7 @@ class EpisodeMetrics:
             "damaging_bed_blasts": self.bed_blasts,
             "bed_target_use_decisions": self.bed_use_decisions,
             "bed_bonus": self.bed_bonus,
+            "peak_effective_dps": self.peak_effective_dps,
             "min_hp": self.minimum,
             "final_hp": self.hp,
             "reached_50pct": int(self.minimum <= self.maximum * 0.5),
@@ -167,10 +170,15 @@ def rescore(path, output):
                 )
             result = acc.step(row["events"], row["outcome"], row["death_source"])
             scores = result["scores"]
+            expected = result["strategy_scores"]
             if (
-                "strategy_scores" in row
-                and row["strategy_scores"] != result["strategy_scores"]
-                or "reward" in row
+                "burst_bonus" not in row
+                and row.get("arm") != BURST_ARM
+                and row.get("strategy_scores", {}).keys() == {BED_ARM}
+            ):
+                expected = {BED_ARM: expected[BED_ARM]}
+            if ("strategy_scores" in row and row["strategy_scores"] != expected) or (
+                "reward" in row
                 and not math.isclose(row["reward"], result["reward"], abs_tol=1e-6)
             ):
                 raise ValueError(

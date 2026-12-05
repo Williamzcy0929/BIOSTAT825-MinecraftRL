@@ -5,7 +5,7 @@ import json
 import math
 from pathlib import Path
 
-from endfight.config import BED_ARM, ROOT
+from endfight.config import BED_ARM, BURST_ARM, ROOT
 from endfight.envs.__main__ import read_starts
 from endfight.envs.game import EndFight
 from endfight.envs.storage import paths
@@ -138,7 +138,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--starts", type=Path, default=ROOT / "manifests/starts.tsv")
     parser.add_argument("--split", default="train")
-    parser.add_argument("--arm", choices=("R2", BED_ARM), default="R2")
+    parser.add_argument("--arm", choices=("R2", BED_ARM, BURST_ARM), default="R2")
     parser.add_argument("--place-bed", action="store_true", help="Place a bed from the fixed inventory using raw actions")
     parser.add_argument("--tnt-chain", action="store_true")
     parser.add_argument("--death-flight", action="store_true")

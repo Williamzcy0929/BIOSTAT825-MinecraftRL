@@ -96,7 +96,7 @@ matrix_row() {
     esac
     row=$(awk -F '\t' -v id="$SLURM_ARRAY_TASK_ID" 'NR>1 && $1==id {print $2,$3}' "$manifest")
     read -r arm seed <<< "$row"
-    if [[ ! "$arm" =~ ^(R[0-7]|BedStrat)$ || ! "$seed" =~ ^[0-2]$ ]]; then
+    if [[ ! "$arm" =~ ^(R[0-7]|BedStrat|BurstDPS)$ || ! "$seed" =~ ^[0-2]$ ]]; then
         echo "No valid row for task $SLURM_ARRAY_TASK_ID in $manifest" >&2
         return 2
     fi
