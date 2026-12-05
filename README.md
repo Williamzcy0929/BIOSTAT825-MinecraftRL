@@ -2,7 +2,7 @@
 
 Compare eight reward functions for a Tianshou PPO agent fighting the Minecraft Java 1.21 Ender Dragon. Every policy starts in the End with the same equipment, a full-health dragon, ten healing crystals and zero Endermen. Success means killing the dragon and surviving. The experiment asks whether useful but incomplete signals such as cumulative damage encourage repeated damage to healed HP or excessive avoidance.
 
-The default study completes the eight-reward comparison first, then compares R5, weapon-neutral BurstDPS and bed-specific BedStrat on paired seeds and starts. MoE and policy distillation are optional after both stages. The [research plan](plan.md) defines the hypotheses. [AGENTS.md](AGENTS.md) lists required deliverables and collaborator conventions.
+The default study completes the eight-reward comparison first, then compares R5, weapon-neutral BurstDPS and bed-specific BedStrat on paired seeds and starts. An optional third stage runs four-expert PPO and distills a validation-selected teacher into two compact policies. The [research plan](plan.md) defines the hypotheses. [AGENTS.md](AGENTS.md) lists required deliverables and collaborator conventions.
 
 Windows users can run the real encounter in x86-64 WSL 2 and replay reward fixtures in native PowerShell. [Windows setup and verification](docs/windows.md)
 
@@ -133,3 +133,39 @@ python -m endfight.bed_study compare "$ENDFIGHT_EXPERIMENT" "$ENDFIGHT_EXPERIMEN
 ```
 
 `bed_by_seed.csv` contains one row per seed and policy. Both bonus-exposure counts describe what that trajectory would earn under each reward. PPO trains only on the selected reward. `strategy_paired.csv` reports all three treatment-minus-control contrasts on identical starts, including surviving wins, damaging-bed episodes, timeouts, peak effective DPS and elapsed ticks on jointly won starts. `bed_vs_R5_paired.csv` retains the direct BedStrat–R5 comparison. Use the event-aligned videos to check whether a policy placed and detonated a bed during a dragon approach.
+
+## Stage 3 mixture PPO and policy distillation
+
+With the DCC environment variables above, queue all three stages in order with this command.
+
+```bash
+bash slurm/submit_study.sh --with-stage3
+```
+
+To add only Stage 3 to an experiment with both required reports already complete, keep `ENDFIGHT_EXPERIMENT` pointed at that experiment and use the following command.
+
+```bash
+bash slurm/submit_study.sh --stage3-only
+```
+
+Each MoE seed trains with the chosen dense reward, PPO budget and start schedule. Selection reads final validation episodes and verifies the dense checkpoints. Completed dense controls from revision `a14d45a` are supported with their matching game inputs. Continue interrupted PPO jobs using the checkout recorded in their run metadata.
+
+For each teacher, both offline jobs read the same compressed training-only RGB/state shards and train a smaller CNN. Uniform sampling follows the stored observations. Balanced sampling reserves half the minibatch for represented combat strata. By default each pool contains at most 4,096 observations and each student runs 20,000 Adam updates. The offline jobs use a GPU without starting Minecraft. Evaluation uses the ordinary client on all 16 held-out starts. [Selection, sampling and metrics](plan.md#stage-3-optional-moe-and-policy-distillation)
+
+All Stage 3 outputs are under `$ENDFIGHT_EXPERIMENT/stage3/`.
+
+- `selection.json` records the validation scores, chosen reward, paired dense checkpoint hashes and budgets.
+- `moe/<seed>/` contains PPO checkpoints and traces, per-update observation shards in `pool/` and evaluation gate weights. Each student directory, `uniform/<seed>/` or `balanced/<seed>/`, contains its frozen teacher and pool hashes, stratum counts, teacher gate summaries, KL losses, agreement, optimizer checkpoints and final evaluation. A signal checkpoints a student at a completed optimizer step. Retry the same method/seed with `--resume`.
+- `report/by_seed.csv` compares the dense control, final MoE, actual teacher and both students. `report/paired.csv` contains four paired contrasts per seed. Kill-time differences use starts where both policies won. Actor size and CPU batch-one latency are measured for deployment under the same input and thread count. The final MoE and each final student record one 1080p video per seed.
+
+For a small local integration check, use an already staged training template. The MoE collects observations on one real training start. Both students read those observations offline. Their checkpoints can be replayed with the ordinary train-split demo command.
+
+```bash
+smoke="$ENDFIGHT_DATA/smoke/architecture-check"
+python -m endfight.train --arm R5 --architecture moe --seed 0 --run-dir "$smoke/moe" \
+    --smoke-start train-00/east --steps 16 --rollout 8
+for sampling in uniform balanced; do
+    python -m endfight.distill --teacher-run "$smoke/moe" --sampling "$sampling" \
+        --run-dir "$smoke/$sampling" --updates 32 --batch-size 8
+done
+```

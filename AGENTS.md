@@ -9,9 +9,15 @@ Read `plan.md` for the experimental design and `README.md` for the runnable comm
 
 A stage is complete when its final checkpoints, evaluation files, videos and report are present for all scheduled runs. A real-client probe or a short PPO smoke verifies the software and belongs in the verification record.
 
+Treat 65,536 valid decisions per seed as the initial comparison budget. Calibrate it using R2/R5 training exposure and validation curves before the formal matrix. Freeze the same budget across rewards, and report underexposed behaviors as unresolved.
+
 ## If time remains
 
-**Stage 3. MoE and policy distillation are optional.** Consider an MoE versus dense-PPO comparison or a smaller student distilled from a frozen policy only after both required reports are complete. Select the reward and teacher using validation worlds. Use a separate experiment directory and compute budget. The default Slurm submission ends with Stage 2.
+**Stage 3. Running MoE and distillation is optional. Maintain and test both implementations.** Use `bash slurm/submit_study.sh --with-stage3` to queue this stage after the two required reports, or `--stage3-only` to extend an already completed experiment. The default submission ends with Stage 2.
+
+- Freeze one Stage 1 reward using the final validation episodes across all three seeds. Reuse its dense controls, then train one four-expert categorical mixture per seed with the matched PPO budget. The router and experts see the common player observation. Record the full mixture probability for PPO and the gate weights during evaluation.
+- Choose a MoE teacher checkpoint separately for each seed using its scheduled validation episodes. Train both compact students on the same training-only observation pool, frozen 49-action targets, initial weights and offline update budget. Uniform and phase-balanced sampling are the experimental contrast. Keep stratum labels outside the actor input.
+- Deliver `stage3/selection.json`, checkpoints, pool shards, sampler counts, per-start evaluations and `stage3/report/{by_seed,paired}.csv`. Each final MoE and student has one presentation video per seed. A separate evaluation measures the actual teacher if validation selected an earlier checkpoint. Report surviving wins, bed use, parameter counts and measured inference time. A zero-win teacher supports claims about observed behaviors.
 
 ## Research invariants
 
@@ -20,7 +26,7 @@ A stage is complete when its final checkpoints, evaluation files, videos and rep
 - BedStrat credits player-attributed bed damage below the previous all-cause HP minimum. BurstDPS credits improvement in the episode's largest 40-tick sum of player-attributed new-low HP, with a 0.50 coefficient and a 200-HP denominator. Use server ticks for its clock. Weapon labels serve the behavior analysis. Both treatments inherit R5 and its terminal rule. Verify the inclusive window, healing, duplicate events and within-decision peaks with the tests and the two real replay fixtures.
 - Use the Stage 1 R5 runs once. The Stage 2 report pairs all three contrasts across seeds 0–2 and the identical 16 held-out starts. Report surviving wins, damaging-bed episodes, peak effective DPS, kill time among wins and timeouts. Use event-aligned videos to verify the sequence for a fountain tactic.
 - Use player-visible observations for both actor and critic. Keep server telemetry in reward calculation and diagnostics. Training and evaluation share the action and observation contracts.
-- Use independent PPO runs with the paired seeds and disjoint world splits in `manifests/`. Hold architecture, initialization, action budget, encounter, and evaluation starts fixed across arms. Record any change to the frozen protocol in a new experiment directory.
+- Use independent PPO runs with the paired seeds and disjoint world splits in `manifests/`. In Stages 1 and 2, hold architecture, initialization, action budget, encounter, and evaluation starts fixed across rewards. In Stage 3, match the dense and MoE PPO budgets and separately match the two offline student budgets.
 - Evaluate a surviving kill, objective milestones and opportunity use. Report denominators for conditional outcomes. A scripted probe verifies instrumentation. A learned policy and held-out episodes supply evidence about its behavior.
 - Record one 1920x1080, 16:9 H.264 MP4 from the final checkpoint per reward and training seed. All policies use the first scheduled held-out start, `test-00/east`, for the presentation. Keep metrics and traces for all 16 starts. The policy input stays at 192x192. [Recording protocol](docs/video.md)
 
@@ -50,7 +56,7 @@ Schedule one PPO process and its Minecraft client per `(reward, training seed)`.
 | R6 | 18, 19, 20 |
 | R7 | 21, 22, 23 |
 
-Run `bash slurm/submit_study.sh` for the default study. The main training array releases up to 24 independent one-GPU runs after smoke. Each matching evaluation follows its own training task via `aftercorr`. The main report waits for the whole evaluation array. Only a successful main report releases the six `ENDFIGHT_SERIES=bed` training jobs. The final report waits for all six matching evaluations. Stage 3 has no automatic submission.
+Run `bash slurm/submit_study.sh` for the default study. The main training array releases up to 24 independent one-GPU runs after smoke. Each matching evaluation follows its own training task via `aftercorr`. The main report waits for the whole evaluation array. Only a successful main report releases the six `ENDFIGHT_SERIES=bed` training jobs. The Stage 2 report waits for all six matching evaluations. When enabled, Stage 3 uses task IDs 0–2 for seeds 0–2 in each of the `moe`, `uniform` and `balanced` arrays. Both students can start when their own seed's teacher finishes. The architecture report waits for all three evaluation arrays.
 
 | Stage 2 reward | Array tasks for seeds 0, 1, 2 | Persistent run directory |
 | --- | --- | --- |

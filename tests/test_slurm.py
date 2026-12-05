@@ -35,6 +35,10 @@ def job_env(directory):
         ("bed", 3, "extensions/BurstDPS/0"),
         ("bed", 5, "extensions/BurstDPS/2"),
         ("bed", 6, None),
+        ("moe", 0, "stage3/moe/0"),
+        ("uniform", 1, "stage3/uniform/1"),
+        ("balanced", 2, "stage3/balanced/2"),
+        ("moe", 3, None),
     ],
 )
 def test_run_matrix_and_owned_scratch(tmp_path, series, index, suffix):
@@ -65,7 +69,8 @@ def test_run_matrix_and_owned_scratch(tmp_path, series, index, suffix):
         assert Path(private).parent == scratch and not Path(private).exists()
 
 
-def test_default_submission_waits_for_the_main_report(tmp_path):
+@pytest.mark.parametrize("mode", [[], ["--with-stage3"], ["--stage3-only"]])
+def test_submission_waits_for_required_stages(tmp_path, mode):
     log = tmp_path / "jobs.jsonl"
     sbatch = tmp_path / "sbatch"
     sbatch.write_text(
@@ -78,8 +83,13 @@ def test_default_submission_waits_for_the_main_report(tmp_path):
         "print(f'{100 + number};dcc')\n"
     )
     sbatch.chmod(0o755)
+    if mode == ["--stage3-only"]:
+        for path in ("report/test_by_seed.csv", "bed-report/strategy_paired.csv"):
+            report = tmp_path / "experiment" / path
+            report.parent.mkdir(parents=True)
+            report.write_text("completed fixture")
     subprocess.run(
-        ["bash", str(ROOT / "slurm/submit_study.sh")],
+        ["bash", str(ROOT / "slurm/submit_study.sh"), *mode],
         cwd=tmp_path,
         env={
             **job_env(tmp_path),
@@ -94,7 +104,7 @@ def test_default_submission_waits_for_the_main_report(tmp_path):
         capture_output=True,
     )
     jobs = [json.loads(line) for line in log.read_text().splitlines()]
-    assert [
+    parsed = [
         (
             series,
             args[-1],
@@ -102,7 +112,61 @@ def test_default_submission_waits_for_the_main_report(tmp_path):
             [a for a in args if a.startswith(("--array=", "--dependency="))],
         )
         for series, args in jobs
-    ] == [
+    ]
+    if mode:
+        offset = 8 if mode == ["--with-stage3"] else 0
+        base = 100 + offset
+        dependencies = [f"--dependency=afterok:{base - 1}"] if offset else []
+        assert parsed[offset:] == [
+            ("stage3-select", "slurm/summarize.sbatch", "cpu-test", dependencies),
+            (
+                "moe",
+                "slurm/train_array.sbatch",
+                "gpu-test",
+                ["--array=0-2", f"--dependency=afterok:{base}"],
+            ),
+            (
+                "moe",
+                "slurm/evaluate_array.sbatch",
+                "gpu-test",
+                ["--array=0-2", f"--dependency=aftercorr:{base + 1}"],
+            ),
+            (
+                "uniform",
+                "slurm/distill_array.sbatch",
+                "gpu-test",
+                ["--array=0-2", f"--dependency=aftercorr:{base + 1}"],
+            ),
+            (
+                "uniform",
+                "slurm/evaluate_array.sbatch",
+                "gpu-test",
+                ["--array=0-2", f"--dependency=aftercorr:{base + 3}"],
+            ),
+            (
+                "balanced",
+                "slurm/distill_array.sbatch",
+                "gpu-test",
+                ["--array=0-2", f"--dependency=aftercorr:{base + 1}"],
+            ),
+            (
+                "balanced",
+                "slurm/evaluate_array.sbatch",
+                "gpu-test",
+                ["--array=0-2", f"--dependency=aftercorr:{base + 5}"],
+            ),
+            (
+                "stage3-report",
+                "slurm/summarize.sbatch",
+                "cpu-test",
+                [f"--dependency=afterok:{base + 2}:{base + 4}:{base + 6}"],
+            ),
+        ]
+        parsed = parsed[:offset]
+    if mode == ["--stage3-only"]:
+        assert not parsed
+        return
+    assert parsed == [
         ("main", "slurm/prepare.sbatch", "cpu-test", []),
         ("main", "slurm/smoke.sbatch", "gpu-test", ["--dependency=afterok:100"]),
         (

@@ -6,6 +6,10 @@
 set -euo pipefail
 ENDFIGHT_JOB=summarize
 source "${ENDFIGHT_ROOT:-${SLURM_SUBMIT_DIR:-$PWD}}/slurm/common.sh"
+case "${ENDFIGHT_SERIES:-main}" in
+    stage3-select) "$PYTHON" -m endfight.stage3 select "$ENDFIGHT_EXPERIMENT"; exit ;;
+    stage3-report) "$PYTHON" -m endfight.stage3 report "$ENDFIGHT_EXPERIMENT"; exit ;;
+esac
 if [[ ${ENDFIGHT_SERIES:-main} == bed ]]; then
     "$PYTHON" -m endfight.bed_study compare "$ENDFIGHT_EXPERIMENT" "$ENDFIGHT_EXPERIMENT/bed-report"
     exit

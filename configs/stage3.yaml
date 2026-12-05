@@ -1,0 +1,5 @@
+pool_size: 4096
+distillation_updates: 20000
+batch_size: 128
+learning_rate: 0.0003
+checkpoint_interval: 250
