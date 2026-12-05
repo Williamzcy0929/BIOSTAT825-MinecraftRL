@@ -1,0 +1,1 @@
+{"required":true,"package":"endfight.mixin","refmap":"craftground-refmap.json","minVersion":"0.8","compatibilityLevel":"JAVA_21","mixins":["HealthMixin","PlayerTimerAccessor","CrystalMixin","BedMixin","TntMixin","DragonMixin","EntityTickMixin"],"injectors":{"defaultRequire":1}}

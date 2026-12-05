@@ -18,14 +18,22 @@ def game_inputs(starts):
         key = "/".join(str(start[k]) for k in ("split", "world", "start"))
         manifest = (templates / key / "manifest.json").read_bytes()
         worlds[key] = hashlib.sha256(manifest).hexdigest()
-    locks = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
-             for p in sorted((ROOT / "requirements").glob("*.txt"))}
+    locks = {
+        p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted((ROOT / "requirements").glob("*.txt"))
+    }
     return {"bridge": build, "templates": worlds, "requirements": locks}
 
 
 def verify_game_inputs(recorded, starts):
     current = game_inputs(starts)
-    if (current["bridge"] != recorded["bridge"]
-            or current["requirements"] != recorded["requirements"]
-            or any(recorded["templates"].get(k) != v for k, v in current["templates"].items())):
-        raise ValueError("Staged game build, requirements or snapshot differs from the training run")
+    if (
+        current["bridge"] != recorded["bridge"]
+        or current["requirements"] != recorded["requirements"]
+        or any(
+            recorded["templates"].get(k) != v for k, v in current["templates"].items()
+        )
+    ):
+        raise ValueError(
+            "Staged game build, requirements or snapshot differs from the training run"
+        )

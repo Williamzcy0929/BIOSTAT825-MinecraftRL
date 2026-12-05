@@ -4,11 +4,18 @@ import csv
 import hashlib
 import os
 from pathlib import Path
+import sys
 
 import yaml
 
 
-ROOT = Path(os.environ.get("ENDFIGHT_ROOT", Path(__file__).resolve().parents[2]))
+_checkout = Path(__file__).resolve().parents[2]
+_defaults = (
+    _checkout
+    if (_checkout / "manifests/runs.tsv").is_file()
+    else Path(sys.prefix) / "share/minecraftrl"
+)
+ROOT = Path(os.environ.get("ENDFIGHT_ROOT", _defaults))
 ARMS = tuple(f"R{i}" for i in range(8))
 
 

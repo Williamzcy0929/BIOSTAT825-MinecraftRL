@@ -1,0 +1,22 @@
+Bootstrap: docker
+From: eclipse-temurin:21-jdk-jammy
+Stage: java
+
+Bootstrap: docker
+From: python:3.11-slim-bookworm
+Stage: endfight
+
+%files from java
+    /opt/java/openjdk /opt/java/openjdk
+
+%post
+    apt-get update
+    apt-get install -y --no-install-recommends bash build-essential git ca-certificates \
+        xvfb xauth libgl1-mesa-dri libgl-dev libegl-dev libglew-dev libpng-dev \
+        libglu1-mesa-dev libglfw3 libxi6 libxrandr2 libxtst6 libxrender1 \
+        libasound2 libflite1 fonts-dejavu-core
+    apt-get clean
+
+%environment
+    export JAVA_HOME=/opt/java/openjdk
+    export PATH=/opt/java/openjdk/bin:$PATH

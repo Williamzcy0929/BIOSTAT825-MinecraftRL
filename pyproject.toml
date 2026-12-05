@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "minecraft-rl-endfight"
 version = "0.1.0"
 description = "Matched PPO reward experiments in the Minecraft End"
+readme = "README.md"
 requires-python = ">=3.11,<3.12"
 dependencies = ["PyYAML==6.0.3"]
 
@@ -25,6 +26,11 @@ test = ["pytest==8.4.2"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.data-files]
+"share/minecraftrl/configs" = ["configs/*.yaml"]
+"share/minecraftrl/manifests" = ["manifests/*.tsv"]
+"share/minecraftrl/requirements" = ["requirements/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
