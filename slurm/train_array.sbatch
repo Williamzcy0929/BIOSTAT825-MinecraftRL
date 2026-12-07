@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 #SBATCH --job-name=endfight-train
 #SBATCH --array=0-23
-#SBATCH --time=1-00:00:00
-#SBATCH --cpus-per-task=4
-#SBATCH --mem=24G
-#SBATCH --gres=gpu:1
+#SBATCH --time=47:59:59
+#SBATCH --cpus-per-task=16
+#SBATCH --mem=64G
+#SBATCH --gres=gpu:h200:1
+#SBATCH --exclude=dcc-h200-gpu-ferc-l-e36-9,dcc-h200-gpu-ferc-l-e36-1
+#SBATCH --requeue
 #SBATCH --signal=B:USR1@180
 set -euo pipefail
 ENDFIGHT_JOB=train_array

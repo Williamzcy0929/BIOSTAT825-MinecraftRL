@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 #SBATCH --job-name=endfight-smoke
 #SBATCH --time=04:00:00
-#SBATCH --cpus-per-task=4
-#SBATCH --mem=16G
-#SBATCH --gres=gpu:1
+#SBATCH --cpus-per-task=16
+#SBATCH --mem=64G
+#SBATCH --gres=gpu:h200:1
+#SBATCH --exclude=dcc-h200-gpu-ferc-l-e36-9,dcc-h200-gpu-ferc-l-e36-1
+#SBATCH --requeue
 set -euo pipefail
 ENDFIGHT_JOB=smoke
 ENDFIGHT_NEEDS_GPU=1
