@@ -89,10 +89,17 @@ def save(run_dir, payload):
     )
 
 
-def load(run_dir):
+def checkpoint_path(run_dir, update=None):
     folder = Path(run_dir) / "checkpoints"
-    name = json.loads((folder / "latest.json").read_text())["file"]
-    return torch.load(folder / name, map_location="cpu", weights_only=False)
+    if update is None:
+        return folder / json.loads((folder / "latest.json").read_text())["file"]
+    return folder / f"update-{update:08d}.pt"
+
+
+def load(run_dir, update=None):
+    return torch.load(
+        checkpoint_path(run_dir, update), map_location="cpu", weights_only=False
+    )
 
 
 def offsets(paths):

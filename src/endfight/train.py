@@ -30,6 +30,7 @@ from .config import (
     load_starts,
 )
 from .envs import InvalidEpisode, make_env
+from .distill_data import stratum, write_shard
 from .evaluate import evaluate
 from .model import build_ppo, choose_action
 from .provenance import (
@@ -53,6 +54,7 @@ def train(
     env_factory=make_env,
     stop_after_updates=None,
     smoke_start=None,
+    architecture=None,
 ):
     if stop_after_updates is not None and stop_after_updates < 1:
         raise ValueError("stop_after_updates must be positive")
@@ -72,6 +74,7 @@ def train(
             env_factory,
             stop_after_updates,
             smoke_start,
+            architecture,
         )
 
 
@@ -88,6 +91,7 @@ def _train_locked(
     env_factory,
     stop_after_updates,
     smoke_start,
+    architecture,
 ):
     folder = run_dir / "train"
     paths = {
@@ -118,6 +122,20 @@ def _train_locked(
                 "existing run data; use --resume with a complete checkpoint"
             )
     if state:
+        saved_architecture = config.get("architecture", "dense")
+        if architecture is not None and architecture != saved_architecture:
+            raise ValueError("cannot change architecture on resume")
+        architecture = saved_architecture
+    architecture = architecture or "dense"
+    if architecture not in ("dense", "moe"):
+        raise ValueError("PPO architecture must be dense or moe")
+    stage3 = None
+    if architecture == "moe":
+        config["architecture"] = architecture
+        stage3 = load_config("stage3")
+        if state and json.loads((run_dir / "run.json").read_text())["stage3"] != stage3:
+            raise ValueError("Stage 3 settings changed on resume")
+    if state:
         saved_start = state.get("smoke_start")
         if smoke_start is not None and smoke_start != saved_start:
             raise ValueError("cannot change smoke start on resume")
@@ -133,6 +151,8 @@ def _train_locked(
         if smoke_start is not None
         else ("strategy" if arm in STRATEGY_CONFIGS else "formal")
     )
+    if stage3 and smoke_start is None:
+        scope = "architecture"
     for key, value in (
         ("steps", steps),
         ("rollout", rollout),
@@ -183,6 +203,9 @@ def _train_locked(
             checkpoint.restore_rng(state["rng"])
         else:
             provenance = {
+                "architecture": architecture,
+                "stage3": stage3,
+                "n_actions": int(env.action_space.n),
                 "implementation_digest": implementation,
                 "scope": scope,
                 "bed_strategy": load_config("bed_strat") if arm == BED_ARM else None,
@@ -306,6 +329,11 @@ def _train_locked(
                         reset_seconds += time.monotonic() - reset_began
                         next_start = env.next_start_index % len(starts)
                     while len(buffer) + len(segment) < size:
+                        sample_info = (
+                            {"stratum": stratum(env.packet), "start_index": current}
+                            if stage3
+                            else {}
+                        )
                         action = choose_action(algorithm, observation)
                         following, reward, terminated, truncated, info = env.step(
                             action
@@ -328,7 +356,7 @@ def _train_locked(
                                 terminated=terminated,
                                 truncated=truncated,
                                 obs_next=following,
-                                info={},
+                                info=sample_info,
                             )
                         )
                         rows.append(
@@ -392,6 +420,16 @@ def _train_locked(
             }
             if not all(math.isfinite(value) for value in losses.values()):
                 raise FloatingPointError(f"non-finite PPO losses: {losses}")
+            if stage3:
+                write_shard(
+                    run_dir,
+                    buffer,
+                    committed,
+                    total,
+                    stage3["pool_size"],
+                    seed,
+                    update + 1,
+                )
             del buffer
             committed += size
             update += 1
@@ -433,6 +471,7 @@ def main():
     parser.add_argument("--seed", required=True, type=int, choices=[0, 1, 2])
     parser.add_argument("--run-dir", required=True, type=Path)
     parser.add_argument("--device", default="cpu")
+    parser.add_argument("--architecture", choices=["dense", "moe"])
     parser.add_argument("--steps", type=int)
     parser.add_argument("--rollout", type=int)
     parser.add_argument("--validation-interval", type=int)

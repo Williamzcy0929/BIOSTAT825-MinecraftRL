@@ -24,7 +24,13 @@ TRAINABLE_ARMS = (*ARMS, *STRATEGY_CONFIGS)
 
 
 def load_config(name: str) -> dict:
-    if name not in {"encounter", "ppo", "rewards", *STRATEGY_CONFIGS.values()}:
+    if name not in {
+        "encounter",
+        "ppo",
+        "rewards",
+        "stage3",
+        *STRATEGY_CONFIGS.values(),
+    }:
         raise ValueError(f"Unknown configuration {name!r}")
     with (ROOT / "configs" / f"{name}.yaml").open() as stream:
         return yaml.safe_load(stream)
@@ -67,5 +73,7 @@ def config_digest() -> str:
     digest = hashlib.sha256()
     for directory, pattern in [("configs", "*.yaml"), ("manifests", "*.tsv")]:
         for path in sorted((ROOT / directory).glob(pattern)):
+            if path.name == "stage3.yaml":
+                continue  # Separate budget, recorded in each exploratory run.
             digest.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")
     return digest.hexdigest()

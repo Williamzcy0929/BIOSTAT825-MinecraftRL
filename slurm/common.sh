@@ -97,6 +97,13 @@ matrix_row() {
     # Header is line one. The manifest carries the exact seed and reward.
     local row manifest prefix
     case "${ENDFIGHT_SERIES:-main}" in
+        moe|uniform|balanced)
+            if [[ ! "$SLURM_ARRAY_TASK_ID" =~ ^[0-2]$ ]]; then
+                echo "No valid row for Stage 3 seed $SLURM_ARRAY_TASK_ID" >&2; return 2
+            fi
+            seed=$SLURM_ARRAY_TASK_ID
+            run="$ENDFIGHT_EXPERIMENT/stage3/$ENDFIGHT_SERIES/$seed"
+            return ;;
         main) manifest=manifests/runs.tsv; prefix="$ENDFIGHT_EXPERIMENT" ;;
         bed) manifest=manifests/bed_runs.tsv; prefix="$ENDFIGHT_EXPERIMENT/extensions" ;;
         *) echo "Unknown experiment series" >&2; return 2 ;;
