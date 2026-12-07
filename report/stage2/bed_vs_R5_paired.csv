@@ -1,0 +1,4 @@
+seed,paired_starts,difference_in_win_rate,difference_in_bed_hit_episode_rate,difference_in_timeout_rate,difference_in_peak_effective_dps,both_win_starts,difference_in_ticks_among_paired_wins
+0,16,0,0,0,0.0,0,
+1,16,0,0,0,0.0,0,
+2,16,0,0,0,0.0,0,

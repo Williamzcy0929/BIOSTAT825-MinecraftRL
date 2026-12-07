@@ -44,9 +44,16 @@ export GRADLE_USER_HOME="${ENDFIGHT_GRADLE_CACHE:-$ENDFIGHT_DATA/gradle}"
 export MPLCONFIGDIR="$ENDFIGHT_SCRATCH/matplotlib"
 export ENDFIGHT_GRADLE_OFFLINE="${ENDFIGHT_GRADLE_OFFLINE:-1}"
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"
+export PYTHONUNBUFFERED="${PYTHONUNBUFFERED:-1}"
 export ENDFIGHT_VENV="${ENDFIGHT_VENV:-$ENDFIGHT_DATA/venv}"
 PYTHON="$ENDFIGHT_VENV/bin/python"
 export PATH="$ENDFIGHT_VENV/bin:$PATH"
+# Provide JDK 21 (required by CraftGround native bridge + Minecraft 1.21 client).
+# DCC login nodes ship only Java 1.8; a conda env supplies the headers and runtime.
+if [[ -d "${ENDFIGHT_JAVA_HOME:-/work/jl1401/miniconda3/envs/endfight_py311/lib/jvm}" ]]; then
+    export JAVA_HOME="${ENDFIGHT_JAVA_HOME:-/work/jl1401/miniconda3/envs/endfight_py311/lib/jvm}"
+    export PATH="$JAVA_HOME/bin:$PATH"
+fi
 
 start_display() {
     if [[ "$ENDFIGHT_JOB" != prepare ]]; then

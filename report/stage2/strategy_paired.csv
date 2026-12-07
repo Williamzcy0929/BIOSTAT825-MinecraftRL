@@ -1,0 +1,10 @@
+seed,control,treatment,paired_starts,difference_in_win_rate,difference_in_bed_hit_episode_rate,difference_in_timeout_rate,difference_in_peak_effective_dps,both_win_starts,difference_in_ticks_among_paired_wins
+0,R5,BedStrat,16,0,0,0,0.0,0,
+0,R5,BurstDPS,16,0,0,0,0.0,0,
+0,BedStrat,BurstDPS,16,0,0,0,0.0,0,
+1,R5,BedStrat,16,0,0,0,0.0,0,
+1,R5,BurstDPS,16,0,0,0,0.03125,0,
+1,BedStrat,BurstDPS,16,0,0,0,0.03125,0,
+2,R5,BedStrat,16,0,0,0,0.0,0,
+2,R5,BurstDPS,16,0,0,0,0.0,0,
+2,BedStrat,BurstDPS,16,0,0,0,0.0,0,

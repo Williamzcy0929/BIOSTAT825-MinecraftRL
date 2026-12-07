@@ -1,0 +1,10 @@
+arm,seed,episodes,wins,win_rate,deaths,timeouts,episodes_hit,episodes_crystal,reached_half,reached_low,wins_after_low,win_rate_after_low,deaths_after_low,post_threshold_attack_decisions,post_threshold_decisions,post_threshold_attack_fraction,deaths_at_low_to_dragon,opportunities,skipped_windows,skipped_fraction,attempted_no_hit_windows,hit_without_attempt_windows,repeated_damage_ticks,mean_repeated_damage,mean_min_hp,mean_final_hp,training_decisions,training_decisions_with_bed_bonus,training_decisions_with_burst_bonus,mean_peak_effective_dps,timeout_rate,mean_ticks_to_surviving_kill,mean_first_hit_decision_among_hits,episodes_with_bed_damage,bed_hit_episode_rate,bed_target_use_decisions,damaging_bed_blasts,mean_bed_damage_hp,mean_new_bed_progress_hp,mean_bed_self_damage_hp
+R5,0,16,0,0.0,16,0,0,0,0,0,0,,0,0,0,,0,184,184,1.0,0,0,0,0.0,200.0,200.0,65536,2,5,0.0,0.0,,,0,0.0,0,0,0.0,0.0,0.0
+BedStrat,0,16,0,0.0,16,0,0,0,0,0,0,,0,0,0,,0,156,156,1.0,0,0,0,0.0,200.0,200.0,65536,1,4,0.0,0.0,,,0,0.0,0,0,0.0,0.0,0.0
+BurstDPS,0,16,0,0.0,16,0,0,0,0,0,0,,0,0,0,,0,142,142,1.0,0,0,0,0.0,200.0,200.0,65536,0,4,0.0,0.0,,,0,0.0,0,0,0.0,0.0,0.0
+R5,1,16,0,0.0,16,0,0,0,0,0,0,,0,0,0,,0,255,228,0.8941176470588236,27,0,0,0.0,200.0,200.0,65536,2,3,0.0,0.0,,,0,0.0,0,0,0.0,0.0,0.0
+BedStrat,1,16,0,0.0,16,0,0,0,0,0,0,,0,0,0,,0,148,144,0.972972972972973,4,0,0,0.0,200.0,200.0,65536,0,1,0.0,0.0,,,0,0.0,0,0,0.0,0.0,0.0
+BurstDPS,1,16,0,0.0,16,0,1,0,0,0,0,,0,0,0,,0,166,162,0.9759036144578314,4,0,0,0.0,199.9375,200.0,65536,0,0,0.03125,0.0,,369,0,0.0,0,0,0.0,0.0,0.0
+R5,2,16,0,0.0,16,0,0,0,0,0,0,,0,0,0,,0,196,194,0.9897959183673469,2,0,0,0.0,200.0,200.0,65536,0,0,0.0,0.0,,,0,0.0,0,0,0.0,0.0,0.0
+BedStrat,2,16,0,0.0,16,0,0,0,0,0,0,,0,0,0,,0,134,134,1.0,0,0,0,0.0,200.0,200.0,65536,0,4,0.0,0.0,,,0,0.0,0,0,0.0,0.0,0.0
+BurstDPS,2,16,0,0.0,16,0,0,0,0,0,0,,0,0,0,,0,147,147,1.0,0,0,0,0.0,200.0,200.0,65536,0,3,0.0,0.0,,,0,0.0,0,0,0.0,0.0,0.0
